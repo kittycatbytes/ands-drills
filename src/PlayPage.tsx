@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AccountBar } from './play/AccountBar.tsx'
+import { AnswerTools, answersNeedScroll, readAnswerView, storeAnswerView, type AnswerView } from './play/AnswerTools.tsx'
 import { BoardView } from './play/BoardView.tsx'
 import { Celebrate } from './play/Celebrate.tsx'
 import { LevelFlash } from './play/LevelFlash.tsx'
@@ -9,6 +10,7 @@ import { Scoreboard } from './play/Scoreboard.tsx'
 import { PlayerModals } from './play/PlayerModals.tsx'
 import { celebrationFor, badgeKind, bandLabel, bankLevel, firstMark, rankFor, type Rank } from './play/ranks.ts'
 import { BotFollowUp } from './play/BotFollowUp.tsx'
+import { visibleCode } from './play/follow-up.ts'
 import { flushCareer, rememberPlayer, type Player, type RosterEntry } from './play/api.ts'
 import { questionNumber } from './play/question-numbers.ts'
 import {
@@ -34,7 +36,7 @@ function questionFromPath(): number | null {
 }
 
 function showRun(run: string): string {
-  return run.replace(/\nreturn ([^\n]+)$/, '\n$1').replace(/^return /, '')
+  return run
 }
 
 function pointsFor(streakBefore: number): number {
@@ -76,8 +78,28 @@ export function PlayPage() {
   const [startError, setStartError] = useState('')
   const [modal, setModal] = useState<'create' | 'manage' | null>(null)
   const [openNumber, setOpenNumber] = useState<string | null>(null)
+  const [answerView, setAnswerView] = useState<AnswerView>(readAnswerView)
+  const [showWrap, setShowWrap] = useState(false)
+  const choicesRef = useRef<HTMLDivElement>(null)
   const { career, setCareer, me, setMe, roster, setRoster, google } = usePlayer()
   const clearFlash = useCallback(() => setFlash(null), [])
+  const round = deck[index]
+  useLayoutEffect(() => {
+    const root = choicesRef.current
+    if (!root) return
+    const measure = () => setShowWrap(answersNeedScroll(root))
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [round, answerView.wide, answerView.wrap])
+  const toggleAnswerView = useCallback((key: keyof AnswerView) => {
+    setAnswerView((current) => {
+      const next = { ...current, [key]: !current[key] }
+      storeAnswerView(next)
+      return next
+    })
+  }, [])
   const rank = rankFor(career.score, career.roundsPlayed)
   const mark = career.firstTotal ? firstMark(career.firstCorrect ?? 0, career.firstTotal) : null
 
@@ -110,7 +132,6 @@ export function PlayPage() {
     }
   }, [])
 
-  const round = deck[index]
   const choices = useMemo(() => (round ? shuffle(round.choices) : []), [round])
   const answered = picked !== null
   const correct = picked === round?.answerId
@@ -144,7 +165,7 @@ export function PlayPage() {
     setStarting(true)
     setStartError('')
     try {
-      const pool = await roundsFor(selected, bankLevel(rank))
+      const pool = await roundsFor(selected, bankLevel(rank), rank !== null)
       setDeck(shuffle(pool).slice(0, Math.min(length, pool.length)))
       setIndex(0)
       setPicked(null)
@@ -386,27 +407,32 @@ export function PlayPage() {
           </>
         ) : null}
       </div>
-      {round.code ? <pre className="round-code">{round.code}</pre> : null}
-      <div className="play-choices" role="group" aria-label="Choices">
-        {choices.map((choice) => {
-          const isPicked = picked === choice.id
-          const isAnswer = answered && choice.id === round.answerId
-          const isWrong = isPicked && choice.id !== round.answerId
-          return (
-            <button
-              key={choice.id}
-              type="button"
-              className={isAnswer ? 'correct' : isWrong ? 'wrong' : undefined}
-              disabled={answered}
-              onClick={() => choose(choice)}
-            >
-              {choice.board ? (
-                <BoardView board={choice.board} indexes={choice.board.kind === 'array'} />
-              ) : null}
-              {choice.run ? <pre>{showRun(choice.run)}</pre> : null}
-            </button>
-          )
-        })}
+      <div
+        className={`answer-view${answerView.wrap ? ' wrap' : ''}${answerView.wide ? ' wide' : ''}${answerView.light ? ' light' : ''}`}
+      >
+        {round.code ? <pre className="round-code">{visibleCode(round.code, round.run)}</pre> : null}
+        <div className="play-choices" role="group" aria-label="Choices" ref={choicesRef}>
+          {choices.map((choice) => {
+            const isPicked = picked === choice.id
+            const isAnswer = answered && choice.id === round.answerId
+            const isWrong = isPicked && choice.id !== round.answerId
+            return (
+              <button
+                key={choice.id}
+                type="button"
+                className={isAnswer ? 'correct' : isWrong ? 'wrong' : undefined}
+                disabled={answered}
+                onClick={() => choose(choice)}
+              >
+                {choice.board ? (
+                  <BoardView board={choice.board} indexes={choice.board.kind === 'array'} />
+                ) : null}
+                {choice.run ? <pre>{showRun(choice.run)}</pre> : null}
+              </button>
+            )
+          })}
+        </div>
+        <AnswerTools view={answerView} showWrap={showWrap} onToggle={toggleAnswerView} />
       </div>
       {answered && correct && !direct ? (
         <Celebrate key={round.id} kind={celebrationFor(career.score, career.roundsPlayed)} />

@@ -2,6 +2,26 @@ import { useEffect, useRef, useState } from 'react'
 import { saveName, signOut, type Player } from './api.ts'
 import { PlayerIcon } from './PlayerIcon.tsx'
 import { isPlayerIcon, playerIcons, type PlayerIconId } from './player-icons.ts'
+import { rankProgress } from './ranks.ts'
+
+function RankProgress({ score, roundsPlayed }: { score: number; roundsPlayed: number }) {
+  const progress = rankProgress(score, roundsPlayed)
+  return (
+    <div className="rank-progress">
+      <p>{progress.label}</p>
+      <div
+        className="rank-track"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={progress.percent}
+        aria-label={progress.label}
+      >
+        <span className="rank-fill" style={{ width: `${progress.percent}%` }} />
+      </div>
+    </div>
+  )
+}
 
 export function PlayerCorner({
   me,
@@ -102,6 +122,7 @@ export function PlayerCorner({
               </button>
             ))}
           </div>
+          <RankProgress score={me.score} roundsPlayed={me.roundsPlayed} />
           {playerCount > 1 ? (
             <button type="button" className="sign-out" disabled={pending} onClick={() => { setOpen(false); onManage() }}>
               Manage Players

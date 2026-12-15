@@ -1,7 +1,7 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { sameBoard, valueToBoard, type Board } from '../src/play/board.ts'
 
-type Topic = 'array' | 'matrix' | 'set' | 'map' | 'loop' | 'build'
+type Topic = 'array' | 'matrix' | 'set' | 'map' | 'loop' | 'build' | 'promise' | 'function'
 
 type Draft = {
   setup: string
@@ -33,16 +33,19 @@ const TOPICS: [Topic, number][] = [
   ['map', 100],
   ['loop', 100],
   ['build', 40],
+  ['promise', 100],
+  ['function', 100],
 ]
 
 function countSteps(run: string): number {
   const method = run.match(
-    /\.(?:map|filter|flatMap|flat|reduce|toSorted|sort|slice|splice|concat|push|add|delete|has|get|set|forEach|indexOf|includes|fill|from|keys|values)\b/g,
+    /\.(?:map|filter|flatMap|flat|reduce|toSorted|sort|slice|splice|concat|push|add|delete|has|get|set|forEach|indexOf|includes|fill|from|keys|values|then|catch|finally|bind|call|apply)\b/g,
   )
-  const loops = run.match(/\bfor\b/g)
-  const created = run.match(/\bnew\b/g)
+  const loops = run.match(/\bfor\b|\bawait\b/g)
+  const created = run.match(/\bnew\b|Promise\.(?:resolve|reject|all|allSettled|race|any)\b/g)
   const checks = run.match(/\bif\b/g)
-  return (method?.length ?? 0) + (loops?.length ?? 0) + (created?.length ?? 0) + (checks?.length ?? 0)
+  const timers = run.match(/\b(?:setTimeout|setInterval|clearTimeout|clearInterval)\b/g)
+  return (method?.length ?? 0) + (loops?.length ?? 0) + (created?.length ?? 0) + (checks?.length ?? 0) + (timers?.length ?? 0)
 }
 
 function trickCount(total: number, tier: number): number {
@@ -61,8 +64,17 @@ function draw(setup: string, run: string): Board {
   return valueToBoard(new Function(`${setup}\n${run}`)())
 }
 
+async function drawSettled(setup: string, run: string): Promise<Board> {
+  const value: unknown = new Function(`${setup}\n${run}`)()
+  const settled =
+    value && typeof value === 'object' && typeof (value as Promise<unknown>).then === 'function'
+      ? await (value as Promise<unknown>)
+      : value
+  return valueToBoard(settled)
+}
+
 function showRun(run: string): string {
-  return run.replace(/\nreturn ([^\n]+)$/, '\n$1').replace(/^return /, '')
+  return run
 }
 
 function numbers(tier: number, variant: number, attempt: number): number[] {
@@ -469,6 +481,355 @@ return spot`
   }
 }
 
+function asyncBlock(expr: string, waits: number): string {
+  const lines = [`  let n = ${expr}`]
+  for (let i = 0; i < waits; i += 1) lines.push('  n = await Promise.resolve(n)')
+  lines.push('  return n')
+  return `(async () => {\n${lines.join('\n')}\n})()`
+}
+
+function withWaits(expr: string, needed: number): string {
+  let waits = 0
+  let code = `return ${asyncBlock(expr, waits)}`
+  while (countSteps(code) < needed && waits < 8) {
+    waits += 1
+    code = `return ${asyncBlock(expr, waits)}`
+  }
+  return code
+}
+
+function padTimeline(lines: string[], needed: number, asyncPad: boolean): string {
+  let extra = 0
+  const build = () => {
+    const head = lines.slice(0, -1)
+    const tail = lines[lines.length - 1]
+    const pad = Array.from({ length: extra }, () =>
+      asyncPad ? '  await Promise.resolve(0)' : 'clearTimeout(setTimeout(() => {}, 0))',
+    )
+    const body = [...head, ...pad, tail].join('\n')
+    return asyncPad ? `return (async () => {\n${body}\n})()` : body
+  }
+  let code = build()
+  while (countSteps(code) < needed && extra < 6) {
+    extra += 1
+    code = build()
+  }
+  return code
+}
+
+function lifecycleDraft(tier: number, slot: number, attempt: number): Draft {
+  const variant = Math.floor(slot / 10)
+  const pattern = slot % 8
+  const needed = neededSteps(tier, bonusFor(tier, slot))
+  const start = 3 + tier + variant + attempt
+  const add = 2 + ((variant + attempt) % 3)
+  const ticks = 2 + (variant % 3)
+  const setup = `const input = ${start}`
+  const fulfilled = pattern === 6 ? start + ticks : start + add
+
+  if (pattern === 4) {
+    const lines = [
+      'var before = 0',
+      'var step = before',
+      'var out = new Promise((resolve) => {',
+      '  if (before === 0) step = 1',
+      `  const id = setTimeout(() => resolve(input + ${add}), 0)`,
+      '  clearTimeout(id)',
+      `  resolve(input + ${add})`,
+      '})',
+      'var during = step',
+      'if (during === 1) step = 2',
+      'return step',
+    ]
+    return {
+      setup,
+      answer: padTimeline(lines, needed, false),
+      prompt: 'What does this return?',
+      candidates: ['return 1', 'return 0', `return ${fulfilled}`],
+      why: `The executor runs immediately: step becomes 1, the timeout is cleared, and resolve stores ${fulfilled} in out. The line after new Promise sees during === 1 and sets step to 2. The return is step, not out, so the result is 2.`,
+    }
+  }
+
+  if (pattern === 5) {
+    const lines = [
+      'var before = 0',
+      'var step = before',
+      'var out = new Promise((resolve) => {',
+      '  if (before === 0) step = 1',
+      `  const id = setTimeout(() => resolve(input + ${add}), 0)`,
+      '  setTimeout(() => clearTimeout(id), 0)',
+      '})',
+      'var during = step',
+      'if (during === 1) step = 2',
+      'return out',
+    ]
+    return {
+      setup,
+      answer: padTimeline(lines, needed, false),
+      prompt: 'What does this return?',
+      candidates: ['return 2', 'return 1', 'return 0'],
+      why: `The executor sets step to 1 before the timeout is queued, then the next lines set step to 2. The return is out, not step. The first setTimeout fulfills out with ${fulfilled}. clearTimeout is queued after that timer, so it does not cancel it.`,
+    }
+  }
+
+  if (pattern === 6) {
+    const lines = [
+      'var before = 0',
+      'var step = before',
+      'var out = new Promise((resolve) => {',
+      '  if (before === 0) step = 1',
+      '  let ticks = 0',
+      '  const id = setInterval(() => {',
+      '    ticks += 1',
+      `    if (ticks === ${ticks}) {`,
+      '      clearInterval(id)',
+      '      resolve(input + ticks)',
+      '    }',
+      '  }, 0)',
+      '})',
+      'var seen = step',
+      'await out',
+      'return seen',
+    ]
+    return {
+      setup,
+      answer: padTimeline(lines, needed, true),
+      prompt: 'What does this return?',
+      candidates: [`return ${fulfilled}`, 'return 2', 'return 0'],
+      why: `The executor sets step to 1 immediately, and seen copies that 1 before await. The interval ticks ${ticks} times, then clearInterval stops it and out fulfills with ${fulfilled}. await waits for that, but the fulfillment is not assigned to seen. The return is seen, which is still 1.`,
+    }
+  }
+
+  const lines = [
+    'var before = 0',
+    'var step = before',
+    'var out = new Promise((resolve) => {',
+    '  if (before === 0) step = 1',
+    `  const id = setTimeout(() => resolve(input + ${add}), 0)`,
+    '  setTimeout(() => clearTimeout(id), 0)',
+    '})',
+    'var seen = step',
+    'step = await out',
+    'return step',
+  ]
+  return {
+    setup,
+    answer: padTimeline(lines, needed, true),
+    prompt: 'What does this return?',
+    candidates: ['return 1', 'return 2', 'return 0'],
+    why: `seen copies step while it is still 1, before the timer settles. await out fulfills with ${fulfilled}, and that number is assigned to step. The return is step, so the result is ${fulfilled}. seen is left at 1.`,
+  }
+}
+
+function promiseDraft(tier: number, slot: number, trick: boolean, attempt: number): Draft {
+  const variant = Math.floor(slot / 10)
+  const pattern = slot % 8
+  if (pattern >= 4) return lifecycleDraft(tier, slot, attempt)
+  const bonus = bonusFor(tier, slot)
+  const needed = neededSteps(tier, bonus)
+  const start = 3 + tier + variant + attempt
+  const setup = `const input = ${start}`
+  const add = 1 + ((variant + attempt) % 3)
+  const ticks = 2 + (variant % 3)
+
+  const timeoutFires = `await new Promise((resolve) => {
+    const id = setTimeout(() => resolve(input + ${add}), 0)
+    setTimeout(() => clearTimeout(id), 0)
+  })`
+  const timeoutCleared = `await new Promise((resolve) => {
+    const id = setTimeout(() => resolve(input + ${add}), 0)
+    clearTimeout(id)
+    resolve(input)
+  })`
+  const intervalFires = `await new Promise((resolve) => {
+    let seen = 0
+    const id = setInterval(() => {
+      seen += 1
+      if (seen === ${ticks}) {
+        clearInterval(id)
+        resolve(input + seen)
+      }
+    }, 0)
+  })`
+  const intervalCleared = `await new Promise((resolve) => {
+    const id = setInterval(() => resolve(input + ${add}), 0)
+    clearInterval(id)
+    resolve(input)
+  })`
+
+  const fired = pattern === 0 ? start + add : pattern === 2 ? start + ticks : start
+  const expr = [timeoutFires, timeoutCleared, intervalFires, intervalCleared][pattern]
+  const kept = withWaits(expr, needed)
+  if (trick) {
+    let waits = 0
+    let answer = `void ${asyncBlock(expr, waits)}\nreturn input`
+    while (countSteps(answer) < needed && waits < 8) {
+      waits += 1
+      answer = `void ${asyncBlock(expr, waits)}\nreturn input`
+    }
+    return {
+      setup,
+      answer,
+      prompt: 'What is input after these lines?',
+      candidates: [`return ${fired}`, 'return 0', `return ${fired + 3}`],
+      why: `The async function fulfills with ${fired}, and that promise is thrown away. input stays ${start}.`,
+    }
+  }
+  const why =
+    pattern === 0
+      ? `The first setTimeout fulfills with ${start + add}. clearTimeout is queued after that, so it runs too late to cancel the timer. The result is ${fired}.`
+      : pattern === 1
+        ? `setTimeout would fulfill with ${start + add}. clearTimeout cancels it first, so await continues with ${start}.`
+        : pattern === 2
+          ? `setInterval ticks ${ticks} times, then clearInterval stops it. await fulfills with ${start + ticks}.`
+          : `setInterval would fulfill with ${start + add}. clearInterval stops it before a tick, so await continues with ${start}.`
+  return {
+    setup,
+    answer: kept,
+    prompt: 'What does this fulfill with?',
+    candidates: [`return ${start}`, `return ${fired + 5}`, 'return 0'],
+    why,
+  }
+}
+
+function functionDraft(tier: number, slot: number, trick: boolean, attempt: number): Draft {
+  const variant = Math.floor(slot / 10)
+  const pattern = slot % 7
+  const needed = neededSteps(tier, bonusFor(tier, slot))
+  const start = 4 + tier + (variant % 4) + attempt
+  const setup = `const input = ${start}`
+  let extra = 0
+  const build = () => {
+    const calls = 1 + extra
+    const again = (line: string) => Array.from({ length: extra }, () => line).join('\n')
+    if (pattern === 0) {
+      const value = start + calls
+      return {
+        value,
+        why: trick
+          ? `addOne would return ${value}, and that result is thrown away. The return is input, which stays ${start}.`
+          : `addOne adds 1. It runs ${calls} time${calls === 1 ? '' : 's'}, so the result is ${value}.`,
+        code: `function addOne(n) {
+  if (n < 0) return 0
+  return n + 1
+}
+var out = addOne(input)
+${again('if (out > 0) out = addOne(out)')}
+return ${trick ? 'input' : 'out'}`,
+      }
+    }
+    if (pattern === 1) {
+      const value = start + 2 * calls
+      return {
+        value,
+        why: trick
+          ? `The arrow saved in add would return ${value}, and that result is thrown away. input stays ${start}.`
+          : `add is an arrow saved in a variable. Each call adds 2, and it runs ${calls} time${calls === 1 ? '' : 's'}, so the result is ${value}.`,
+        code: `var add = (n) => {
+  if (n < 0) return 0
+  return n + 2
+}
+var out = add(input)
+${again('if (out > 0) out = add(out)')}
+return ${trick ? 'input' : 'out'}`,
+      }
+    }
+    if (pattern === 2) {
+      const value = start + 3 * calls
+      const invoke = `(function (n) {
+  if (n < 0) return 0
+  return n + 3
+})`
+      return {
+        value,
+        why: trick
+          ? `The function is called immediately and would return ${value}. That result is thrown away. input stays ${start}.`
+          : `The function is called immediately. Each call adds 3, and it runs ${calls} time${calls === 1 ? '' : 's'}, so the result is ${value}.`,
+        code: `var out = ${invoke}(input)
+${again(`if (out > 0) out = ${invoke}(out)`)}
+return ${trick ? 'input' : 'out'}`,
+      }
+    }
+    if (pattern === 3) {
+      const value = start + 1
+      return {
+        value,
+        why: trick
+          ? `read is bound to box and would return ${value}. That result is thrown away. input stays ${start}.`
+          : `bind locks this to box. read(1) adds 1 to box.n, which is ${start}, so the result is ${value}. Calling it again still reads box.n, not the previous result.`,
+        code: `var box = { n: input, read: function (extra) {
+  if (extra < 0) return 0
+  return this.n + extra
+} }
+var read = box.read.bind(box)
+var out = read(1)
+${again('if (out > 0) out = read(1)')}
+return ${trick ? 'input' : 'out'}`,
+      }
+    }
+    if (pattern === 4) {
+      const value = start + 4 * calls
+      return {
+        value,
+        why: trick
+          ? `apply would call total with input and 4 and return ${value}. That result is thrown away. input stays ${start}.`
+          : `apply passes [value, 4] as the arguments. Each call adds 4, and it runs ${calls} time${calls === 1 ? '' : 's'}, so the result is ${value}.`,
+        code: `function total(a, b) {
+  if (a < 0) return 0
+  return a + b
+}
+var out = total.apply(null, [input, 4])
+${again('if (out > 0) out = total.apply(null, [out, 4])')}
+return ${trick ? 'input' : 'out'}`,
+      }
+    }
+    if (pattern === 5) {
+      const value = (start * (start + 1)) / 2
+      return {
+        value,
+        why: trick
+          ? `down(${start}) adds the numbers from ${start} down to 1 and would return ${value}. That result is thrown away. input stays ${start}.`
+          : `down calls itself with n - 1 until it reaches 0, adding each n. down(${start}) is ${value}.`,
+        code: `function down(n) {
+  if (n === 0) return 0
+  return n + down(n - 1)
+}
+var out = down(input)
+${again('if (out > 0) out = down(input)')}
+return ${trick ? 'input' : 'out'}`,
+      }
+    }
+    const value = start + 2
+    return {
+      value,
+      why: trick
+        ? `call would run read with this set to box and return ${value}. That result is thrown away. input stays ${start}.`
+        : `call runs read with this set to box and 2 as extra. box.n is ${start}, so the result is ${value}.`,
+      code: `var box = { n: input }
+function read(extra) {
+  if (extra < 0) return 0
+  return this.n + extra
+}
+var out = read.call(box, 2)
+${again('if (out > 0) out = read.call(box, 2)')}
+return ${trick ? 'input' : 'out'}`,
+    }
+  }
+  let built = build()
+  while (countSteps(built.code) < needed && extra < 8) {
+    extra += 1
+    built = build()
+  }
+  const other = built.value === start ? start + 1 : start
+  return {
+    setup,
+    answer: built.code,
+    prompt: 'What does this return?',
+    candidates: [`return ${other}`, 'return 0', `return ${built.value + 5}`],
+    why: built.why,
+  }
+}
+
 function draftFor(topic: Topic, tier: number, slot: number, trick: boolean, attempt: number): Draft {
   const variant = Math.floor(slot / 10)
   if (topic === 'array') return arrayDraft(tier, slot, variant, trick, attempt)
@@ -476,6 +837,8 @@ function draftFor(topic: Topic, tier: number, slot: number, trick: boolean, atte
   if (topic === 'set') return setDraft(tier, slot, variant, trick, attempt)
   if (topic === 'map') return mapDraft(tier, slot, variant, trick, attempt)
   if (topic === 'loop') return loopDraft(tier, slot, variant, trick, attempt)
+  if (topic === 'promise') return promiseDraft(tier, slot, trick, attempt)
+  if (topic === 'function') return functionDraft(tier, slot, trick, attempt)
   return buildDraft(tier, slot, variant, trick, attempt)
 }
 
@@ -542,6 +905,57 @@ function materialize(topic: Topic, level: number, tier: number, slot: number, tr
   throw new Error(`could not build ${id}`)
 }
 
+async function materializeSettled(topic: Topic, level: number, tier: number, slot: number, trick: boolean): Promise<RoundFile> {
+  const id = `r${level}-${topic}-${String(slot).padStart(2, '0')}`
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const draft = draftFor(topic, tier, slot, trick, attempt)
+    try {
+      const before = await drawSettled(draft.setup, 'return input')
+      const answerBoard = await drawSettled(draft.setup, draft.answer)
+      const seen = new Set([JSON.stringify(answerBoard)])
+      const wrongs: { run: string; board: Board }[] = []
+      const candidates = [...draft.candidates, 'return 0', 'return Promise.resolve(0)', 'return Promise.resolve(1)']
+      for (const candidate of candidates) {
+        if (candidate === draft.answer) continue
+        try {
+          const board = await drawSettled(draft.setup, candidate)
+          const key = JSON.stringify(board)
+          if (seen.has(key)) continue
+          seen.add(key)
+          wrongs.push({ run: candidate, board })
+        } catch {
+          continue
+        }
+      }
+      if (wrongs.length < 3) continue
+      if (countSteps(draft.answer) < Math.min(6, tier + 1)) continue
+      const chosen = wrongs.slice(0, 3)
+      return {
+        id,
+        topic,
+        level,
+        trick,
+        prompt: draft.prompt,
+        before,
+        code: showRun(draft.answer),
+        setup: draft.setup,
+        run: draft.answer,
+        choices: [
+          { id: 'yes', board: answerBoard },
+          { id: 'no-1', board: chosen[0].board },
+          { id: 'no-2', board: chosen[1].board },
+          { id: 'no-3', board: chosen[2].board },
+        ],
+        answerId: 'yes',
+        why: draft.why,
+      }
+    } catch {
+      continue
+    }
+  }
+  throw new Error(`could not build ${id}`)
+}
+
 const dir = new URL('../src/play/levels/', import.meta.url)
 mkdirSync(dir, { recursive: true })
 
@@ -549,8 +963,10 @@ const means: number[] = []
 const tricks: number[] = []
 for (let level = 3; level <= 14; level += 1) {
   const tier = level - 2
-  const rounds: RoundFile[] = []
+  const existing = JSON.parse(readFileSync(new URL(`${level}.json`, dir), 'utf8')) as RoundFile[]
+  const rounds = existing.filter((round) => round.topic !== 'function')
   for (const [topic, total] of TOPICS) {
+    if (topic !== 'function') continue
     const tricksForTopic = trickCount(total, tier)
     for (let slot = 0; slot < total; slot += 1) {
       rounds.push(materialize(topic, level, tier, slot, slot < tricksForTopic))

@@ -67,6 +67,19 @@ export function bankLevel(rank: Rank | null): number {
   return rank.index
 }
 
+/** Progress through the current band, and the rank that band leads to. */
+export function rankProgress(score: number, roundsPlayed: number): { percent: number; label: string } {
+  const rank = rankFor(score, roundsPlayed)
+  if (!rank) return { percent: 0, label: 'next Apprentice I' }
+  if (rank.index >= 14) return { percent: 100, label: 'Grandmaster III' }
+  const start = threshold(rank.index)
+  const end = threshold(rank.index + 1)
+  const span = end - start
+  const percent = span <= 0 ? 100 : Math.min(99, Math.max(0, Math.round(((score - start) / span) * 100)))
+  const next = rankFor(end, 1)
+  return { percent, label: `next ${next?.label ?? 'rank'}` }
+}
+
 export function bandLabel(rank: Rank | null): string {
   if (!rank || rank.index < 3) return 'Apprentice'
   return rank.label

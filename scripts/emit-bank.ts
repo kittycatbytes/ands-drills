@@ -2,13 +2,17 @@ import { writeFileSync } from 'node:fs'
 import { sameBoard, valueToBoard, type Board } from '../src/play/board.ts'
 import { scenarios, type Scenario } from './play-scenarios.ts'
 
-function execute(setup: string, run: string): unknown {
-  return new Function(`${setup}\n${run}`)()
+async function execute(setup: string, run: string): Promise<unknown> {
+  const value: unknown = new Function(`${setup}\n${run}`)()
+  if (value && typeof value === 'object' && typeof (value as Promise<unknown>).then === 'function') {
+    return await value
+  }
+  return value
 }
 
-function draw(setup: string, run: string): Board {
+async function draw(setup: string, run: string): Promise<Board> {
   try {
-    return valueToBoard(execute(setup, run))
+    return valueToBoard(await execute(setup, run))
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     throw new Error(`${message}\n${setup}\n${run}`, { cause: error })
@@ -16,7 +20,7 @@ function draw(setup: string, run: string): Board {
 }
 
 function showRun(run: string): string {
-  return run.replace(/\nreturn ([^\n]+)$/, '\n$1').replace(/^return /, '')
+  return run
 }
 
 function emitBoard(board: Board): string {
@@ -27,10 +31,10 @@ function emitBoard(board: Board): string {
   return `scalar(${JSON.stringify(board.text)})`
 }
 
-function emitRound(scenario: Scenario): string {
-  const before = draw(scenario.setup, 'return input')
-  const answerBoard = draw(scenario.setup, scenario.answer)
-  const wrongBoards = scenario.wrong.map((run) => draw(scenario.setup, run))
+async function emitRound(scenario: Scenario): Promise<string> {
+  const before = await draw(scenario.setup, 'return input')
+  const answerBoard = await draw(scenario.setup, scenario.answer)
+  const wrongBoards = await Promise.all(scenario.wrong.map((run) => draw(scenario.setup, run)))
   const boards = [answerBoard, ...wrongBoards]
   for (let i = 0; i < boards.length; i += 1) {
     for (let j = i + 1; j < boards.length; j += 1) {
@@ -90,7 +94,7 @@ const pieces: string[] = []
 const problems: string[] = []
 for (const scenario of scenarios) {
   try {
-    pieces.push(emitRound(scenario))
+    pieces.push(await emitRound(scenario))
   } catch (error) {
     problems.push(error instanceof Error ? error.message : String(error))
   }
@@ -101,8 +105,8 @@ if (problems.length > 0) {
 }
 const body = pieces.join('\n')
 
-const coreCounts = { array: 14, matrix: 4, set: 4, map: 4, loop: 6, build: 0 }
-const targets = { array: 100, matrix: 100, set: 100, map: 100, loop: 100, build: 40 }
+const coreCounts = { array: 14, matrix: 4, set: 4, map: 4, loop: 6, build: 0, promise: 0, function: 0 }
+const targets = { array: 100, matrix: 100, set: 100, map: 100, loop: 100, build: 40, promise: 220, function: 100 }
 for (const topic of Object.keys(targets) as (keyof typeof targets)[]) {
   const total = (counts.get(topic) ?? 0) + coreCounts[topic]
   if (total !== targets[topic]) {

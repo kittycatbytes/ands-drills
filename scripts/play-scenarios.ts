@@ -5,6 +5,8 @@ import { mapScenarios } from './bank-map.ts'
 import { loopScenarios } from './bank-loop.ts'
 import { fillScenarios } from './fill-scenarios.ts'
 import { buildScenarios } from './bank-build.ts'
+import { promiseScenarios } from './bank-promise.ts'
+import { functionScenarios } from './bank-functions.ts'
 
 export type { Scenario }
 
@@ -344,4 +346,6 @@ export const scenarios: Scenario[] = [
   ...loopScenarios,
   ...fillScenarios,
   ...buildScenarios,
+  ...promiseScenarios,
+  ...functionScenarios,
 ]

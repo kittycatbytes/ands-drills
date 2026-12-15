@@ -28,13 +28,26 @@ function boardText(board: Board): string {
 }
 
 function showRun(run: string): string {
-  return run.replace(/\nreturn ([^\n]+)$/, '\n$1').replace(/^return /, '')
+  return run
+}
+
+/** Keep the final return in the code the player reads, so it is clear which line produces the result. */
+export function visibleCode(code: string, run?: string): string {
+  if (!run || run === code) return code
+  if (run === `return ${code}`) return run
+  const lines = code.split('\n')
+  const last = lines[lines.length - 1] ?? ''
+  if (last && !last.startsWith('return ') && run.endsWith(`\nreturn ${last}`)) {
+    lines[lines.length - 1] = `return ${last}`
+    return lines.join('\n')
+  }
+  return code
 }
 
 export function followUpPrompt(round: Round): { problem: string; solution: string; closing: string; text: string } {
   const problemLines = [`Question ${questionNumber(round.id)}`, round.prompt]
   if (round.before) problemLines.push('', captions[round.before.kind], boardText(round.before))
-  if (round.code) problemLines.push('', round.code)
+  if (round.code) problemLines.push('', visibleCode(round.code, round.run))
   if (round.after) problemLines.push('', 'Result', boardText(round.after))
   const problem = problemLines.join('\n')
 

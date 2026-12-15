@@ -8,13 +8,17 @@ function fail(message: string) {
   console.error(message)
 }
 
-function execute(setup: string, run: string): unknown {
-  return new Function(`${setup}\n${run}`)()
+async function execute(setup: string, run: string): Promise<unknown> {
+  const value: unknown = new Function(`${setup}\n${run}`)()
+  if (value && typeof value === 'object' && typeof (value as Promise<unknown>).then === 'function') {
+    return await value
+  }
+  return value
 }
 
-function draw(setup: string, run: string): Board | null {
+async function draw(setup: string, run: string): Promise<Board | null> {
   try {
-    return valueToBoard(execute(setup, run))
+    return valueToBoard(await execute(setup, run))
   } catch {
     return null
   }
@@ -37,7 +41,7 @@ for (const round of rounds) {
   }
 
   if (round.run) {
-    const actual = draw(round.setup, round.run)
+    const actual = await draw(round.setup, round.run)
     if (!actual || !answer.board || !sameBoard(actual, answer.board)) {
       fail(`${round.id} result\n${JSON.stringify(actual)}\nexpected ${JSON.stringify(answer.board)}`)
     }
@@ -52,7 +56,7 @@ for (const round of rounds) {
         fail(`${round.id} choice ${choice.id} has no code`)
         continue
       }
-      const actual = draw(round.setup, choice.run)
+      const actual = await draw(round.setup, choice.run)
       const hit = actual !== null && sameBoard(actual, round.after)
       if (choice.id === round.answerId && !hit) {
         fail(`${round.id} answer did not produce the after board\n${JSON.stringify(actual)}`)

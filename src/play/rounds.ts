@@ -9,6 +9,8 @@ export const sections = [
   { id: 'set', label: 'Sets' },
   { id: 'map', label: 'Maps' },
   { id: 'loop', label: 'Loops' },
+  { id: 'promise', label: 'Promises/Async' },
+  { id: 'function', label: 'Functions' },
 ] as const
 
 export type Topic = (typeof sections)[number]['id']
@@ -726,11 +728,15 @@ export async function roundByNumber(n: number): Promise<Round | null> {
   return bank[spot.index] ?? null
 }
 
-export async function roundsFor(topics: readonly Topic[], level = 0): Promise<Round[]> {
+export async function roundsFor(topics: readonly Topic[], level = 0, pastNovice = false): Promise<Round[]> {
   const chosen = new Set(topics)
   const load = level > 0 ? levelBanks[`./levels/${level}.json`] : undefined
   const source = load ? await load() : rounds
-  return source.filter((round) => chosen.has(round.topic))
+  return source.filter((round) => {
+    if (!chosen.has(round.topic)) return false
+    if (level === 0 && round.id.startsWith('promise-timer-')) return pastNovice
+    return true
+  })
 }
 
 export function shuffle<T>(items: T[]): T[] {

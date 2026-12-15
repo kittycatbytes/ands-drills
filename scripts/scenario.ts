@@ -1,6 +1,6 @@
 export type Scenario = {
   id: string
-  topic: 'array' | 'matrix' | 'set' | 'map' | 'loop' | 'build'
+  topic: 'array' | 'matrix' | 'set' | 'map' | 'loop' | 'build' | 'promise' | 'function'
   prompt: string
   setup: string
   answer: string

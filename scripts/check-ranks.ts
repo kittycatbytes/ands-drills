@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { openDatabase } from '../server/scoreboard.ts'
-import { bankLevel, boardWindow, firstMark, rankFor, threshold } from '../src/play/ranks.ts'
+import { bankLevel, boardWindow, firstMark, rankFor, rankProgress, threshold } from '../src/play/ranks.ts'
 
 assert.equal(threshold(0), 0)
 assert.equal(threshold(1), 3_000)
@@ -22,6 +22,11 @@ assert.equal(bankLevel(rankFor(3_000, 1)), 0)
 assert.equal(bankLevel(rankFor(8_835, 1)), 0)
 assert.equal(bankLevel(rankFor(17_505, 1)), 3)
 assert.equal(bankLevel(rankFor(300_000, 1)), 14)
+assert.deepEqual(rankProgress(0, 0), { percent: 0, label: 'next Apprentice I' })
+assert.deepEqual(rankProgress(0, 1), { percent: 0, label: 'next Apprentice II' })
+assert.deepEqual(rankProgress(3_000, 1), { percent: 0, label: 'next Apprentice III' })
+assert.deepEqual(rankProgress(3_000 + Math.round((8_835 - 3_000) * 0.25), 1), { percent: 25, label: 'next Apprentice III' })
+assert.deepEqual(rankProgress(300_000, 3), { percent: 100, label: 'Grandmaster III' })
 assert.equal(firstMark(6, 10), 'novice')
 assert.equal(firstMark(7, 10), 'gifted')
 
