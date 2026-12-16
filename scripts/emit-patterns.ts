@@ -17,6 +17,13 @@ async function draw(setup: string, run: string): Promise<Board> {
   }
 }
 
+function shownValue(value: unknown): string {
+  if (value instanceof Map) return JSON.stringify([...value.entries()])
+  if (value instanceof Set) return JSON.stringify([...value])
+  if (typeof value === 'string') return JSON.stringify(value)
+  return JSON.stringify(value)
+}
+
 function emitBoard(board: Board): string {
   if (board.kind === 'array') return `array(${JSON.stringify(board.items)})`
   if (board.kind === 'matrix') return `matrix(${JSON.stringify(board.rows)})`
@@ -58,105 +65,142 @@ function tierOf(level: number): number {
   return level === 0 ? 0 : level - 2
 }
 
+/** 4 to 8 items. Variant and tier pick different lengths, so a round is not the same size twice. */
+function itemCount(tier: number, variant: number): number {
+  const byVariant = [5, 4, 6, 7]
+  return byVariant[variant] + (tier % 3)
+}
+
+function mirrored(length: number, tier: number, brokenAt: number | null): number[] {
+  const half = Math.floor(length / 2)
+  const left = Array.from({ length: half }, (_, index) => 1 + ((index + tier) % 5))
+  const center = length % 2 === 1 ? [9] : []
+  const right = [...left].reverse()
+  if (brokenAt != null && brokenAt < right.length) right[brokenAt] = right[brokenAt] + 3
+  return [...left, ...center, ...right]
+}
+
 function twoInput(tier: number, variant: number): number[] {
-  if (variant === 1) return []
-  if (variant === 2) return [4 + tier]
-  if (variant === 3) return [2, 2, 2, 1]
-  const wing = [1, 2, 3 + (tier % 3)]
-  return [...wing, 8, ...[...wing].reverse()]
+  if (tier === 0 && variant === 1) return []
+  const brokenAt = variant === 0 ? null : variant === 3 ? 0 : 1
+  return mirrored(itemCount(tier, variant), tier, brokenAt)
 }
 
 function windowInput(tier: number, variant: number): number[] {
-  if (variant === 1) return []
-  if (variant === 2) return [6 + tier]
-  if (variant === 3) return [-2, -2, 4, 0, -1]
-  return [1, 3, 2, 5 + (tier % 4), 4]
+  const count = itemCount(tier, variant)
+  const nums = Array.from({ length: count }, (_, index) => 1 + ((index * 2 + tier) % 6))
+  nums[Math.floor(count / 2)] = 7 + (tier % 3)
+  if (variant === 3) nums[1] = -2
+  return nums
 }
 
 function prefixInput(tier: number, variant: number): number[] {
-  if (variant === 1) return []
-  if (variant === 2) return [5 + tier]
-  if (variant === 3) return [2, 2, 2]
-  return [1, -1, 4, tier % 5]
+  const nums = Array.from({ length: itemCount(tier, variant) }, (_, index) => 1 + ((index + tier) % 4))
+  if (variant === 3) nums[0] = -1
+  return nums
 }
 
-function mapInput(tier: number, variant: number): { nums: number[]; target: number } {
-  if (variant === 1) return { nums: [], target: 9 }
-  if (variant === 2) return { nums: [4 + tier], target: 9 }
-  if (variant === 3) return { nums: [4, 4, 4], target: 8 }
-  return { nums: [2, 7, 11, 3 + (tier % 4)], target: 9 }
+function mapInput(tier: number, variant: number): number[] {
+  const nums = Array.from({ length: itemCount(tier, variant) }, (_, index) => 2 + ((index * 3 + tier) % 8))
+  if (variant === 3) nums[nums.length - 1] = nums[0]
+  return nums
 }
 
 function setInput(tier: number, variant: number): number[] {
-  if (variant === 1) return []
-  if (variant === 2) return [9 + tier]
-  if (variant === 3) return [-1, 0, -1, 4]
-  return [1, 2, 2, 3, tier % 4]
+  const nums = Array.from({ length: itemCount(tier, variant) }, (_, index) => 1 + ((index + tier) % 5))
+  nums[nums.length - 1] = nums[0]
+  if (variant === 3) nums[1] = -1
+  return nums
 }
 
 function stackInput(tier: number, variant: number): string[] {
-  if (variant === 1) return []
-  if (variant === 2) return ['(']
-  if (variant === 3) return ['(', ')', ')']
-  const pairs = 1 + (tier % 3)
-  return [...Array(pairs).fill('('), ...Array(pairs).fill(')')]
+  const count = itemCount(tier, variant)
+  const chars = Array.from({ length: count }, (_, index) => (index < Math.floor(count / 2) ? '(' : ')'))
+  if (variant === 1 || variant === 3) chars[0] = ')'
+  return chars
 }
 
 function heapInput(tier: number, variant: number): number[] {
-  if (variant === 1) return []
-  if (variant === 2) return [5 + tier]
-  if (variant === 3) return [-3, -3, 4, 0]
-  return [8, 3, 5 + (tier % 5), 1]
+  const nums = Array.from({ length: itemCount(tier, variant) }, (_, index) => 4 + ((index * 3 + tier) % 6))
+  nums[nums.length - 1] = variant === 3 ? -2 : 2
+  return nums
 }
 
 function sortInput(tier: number, variant: number): number[] {
-  if (variant === 1) return []
-  if (variant === 2) return [5 + tier]
-  if (variant === 3) return [2, 2, 2, 2]
-  return [8, 1, 5 + (tier % 4), -2]
+  const nums = Array.from({ length: itemCount(tier, variant) }, (_, index) => 3 + ((index * 2 + tier) % 6))
+  if (variant === 3) {
+    nums[2] = nums[0]
+    nums[nums.length - 1] = nums[1]
+  } else {
+    nums[0] = 8 + (tier % 3)
+    nums[Math.floor(nums.length / 2)] = -2
+  }
+  return nums
 }
 
 function treeInput(tier: number, variant: number): number[][] {
-  if (variant === 1) return []
-  if (variant === 2) return [[-1, -1]]
-  if (variant === 3) return [[1, -1], [2, -1], [-1, -1]]
-  const depth = 2 + (tier % 2)
-  const nodes: number[][] = []
-  const build = (remaining: number): number => {
-    const index = nodes.length
-    nodes.push([-1, -1])
-    if (remaining <= 0) return index
-    nodes[index][0] = build(remaining - 1)
-    if (remaining > 1) nodes[index][1] = build(0)
-    return index
+  if (tier === 0 && variant === 2) return [[-1, -1]]
+  const count = Math.min(7, itemCount(tier, variant))
+  const nodes = Array.from({ length: count }, () => [-1, -1])
+  for (let index = 0; index < count; index += 1) {
+    const left = 2 * index + 1
+    const right = 2 * index + 2
+    if (left < count) nodes[index][0] = left
+    if (right < count && variant !== 1) nodes[index][1] = right
   }
-  build(depth)
   return nodes
 }
 
 function graphInput(tier: number, variant: number): number[][] {
-  if (variant === 1) return []
-  if (variant === 2) return [[]]
-  if (variant === 3) return [[1], [], [0]]
-  const count = 4 + (tier % 3)
+  const count = Math.min(7, itemCount(tier, variant))
   const graph = Array.from({ length: count }, () => [] as number[])
-  for (let index = 0; index < count - 1; index += 1) graph[index].push(index + 1)
-  if (count > 3) graph[0].push(2)
+  for (let index = 0; index < count - 1; index += 1) {
+    if (variant === 3 && index === count - 2) break
+    graph[index].push(index + 1)
+  }
+  if (variant !== 3 && count > 4) graph[0].push(2)
   return graph
 }
 
-function questionFor(level: number, family: (typeof FAMILIES)[number], variant: number): { setup: string; answer: string; why: string } {
+function edgeNote(input: unknown): string {
+  if (!Array.isArray(input)) return ''
+  if (input.length === 0) return ' The input is empty, so the walk never starts.'
+  if (input.length === 1) return ' A single item has no pair, child, or neighbor to compare.'
+  const flat = input.every((item) => typeof item === 'number' || typeof item === 'string')
+  if (!flat) return ''
+  const seen = new Set<string>()
+  let duplicate = false
+  for (const item of input) {
+    const key = `${typeof item}:${String(item)}`
+    if (seen.has(key)) duplicate = true
+    seen.add(key)
+  }
+  if (duplicate) return ' A repeated value still uses the same steps.'
+  if (input.some((item) => typeof item === 'number' && item < 0)) return ' A negative still uses the same steps.'
+  return ''
+}
+
+const mapIndex = `var seen = new Map()
+for (var i = 0; i < input.length; i += 1) seen.set(input[i], i)
+return seen`
+
+const mapCount = `var seen = new Map()
+for (var i = 0; i < input.length; i += 1) seen.set(input[i], (seen.get(input[i]) || 0) + 1)
+return seen`
+
+const mapShifted = `var seen = new Map()
+for (var i = 0; i < input.length; i += 1) seen.set(input[i], i + 1)
+return seen`
+
+function questionFor(
+  level: number,
+  family: (typeof FAMILIES)[number],
+  variant: number,
+): { setup: string; answer: string; why: string; wrongs?: string[] } {
   const tier = tierOf(level)
-  const edge =
-    variant === 1
-      ? ' The input is empty, so the walk never starts.'
-      : variant === 2
-        ? ' A single item has no pair, child, or neighbor to compare.'
-        : variant === 3
-          ? ' Duplicates, a disconnected node, or a negative still use the same steps.'
-          : ''
   if (family === 'two') {
     const input = twoInput(tier, variant)
+    const edge = edgeNote(input)
     return {
       setup: `const input = ${JSON.stringify(input)}`,
       answer: `var left = 0
@@ -173,6 +217,7 @@ return pairs`,
   }
   if (family === 'window') {
     const input = windowInput(tier, variant)
+    const edge = edgeNote(input)
     const k = 2 + (tier % 2)
     return {
       setup: `const input = ${JSON.stringify(input)}`,
@@ -191,6 +236,7 @@ return best`,
   }
   if (family === 'prefix') {
     const input = prefixInput(tier, variant)
+    const edge = edgeNote(input)
     return {
       setup: `const input = ${JSON.stringify(input)}`,
       answer: `var prefix = []
@@ -204,23 +250,18 @@ return prefix`,
     }
   }
   if (family === 'map') {
-    const { nums, target } = mapInput(tier, variant)
+    const input = mapInput(tier, variant)
+    const replaced = new Set(input).size === input.length ? '' : ' A later copy of the same value replaces the earlier index.'
     return {
-      setup: `const input = ${JSON.stringify(nums)}`,
-      answer: `var target = ${target}
-var seen = new Map()
-var found = -1
-for (var i = 0; i < input.length; i += 1) {
-  var need = target - input[i]
-  if (seen.has(need)) found = seen.get(need)
-  seen.set(input[i], i)
-}
-return found`,
-      why: `The map remembers the index of each value already seen. found is the earlier index of a pair that sums to ${target}, or -1 when no pair exists.${edge}`,
+      setup: `const input = ${JSON.stringify(input)}`,
+      answer: mapIndex,
+      wrongs: [mapCount, mapShifted],
+      why: `The array is written into a map of value to index.${replaced}`,
     }
   }
   if (family === 'set') {
     const input = setInput(tier, variant)
+    const edge = edgeNote(input)
     return {
       setup: `const input = ${JSON.stringify(input)}`,
       answer: `var seen = new Set()
@@ -231,6 +272,7 @@ return seen.size`,
   }
   if (family === 'stack') {
     const input = stackInput(tier, variant)
+    const edge = edgeNote(input)
     return {
       setup: `const input = ${JSON.stringify(input)}`,
       answer: `var stack = []
@@ -247,6 +289,7 @@ return ok`,
   }
   if (family === 'heap') {
     const input = heapInput(tier, variant)
+    const edge = edgeNote(input)
     return {
       setup: `const input = ${JSON.stringify(input)}`,
       answer: `var heap = []
@@ -265,11 +308,12 @@ function push(n) {
 if (input.length === 0) return 0
 for (var i = 0; i < input.length; i += 1) push(input[i])
 return heap[0]`,
-      why: `Each insert bubbles up a min-heap. The root is the smallest item. An empty input returns 0.${edge}`,
+      why: `Each insert bubbles up a min-heap. The root is the smallest item.${edge}`,
     }
   }
   if (family === 'sort') {
     const input = sortInput(tier, variant)
+    const edge = edgeNote(input)
     return {
       setup: `const input = ${JSON.stringify(input)}`,
       answer: `return input.slice().sort(function (a, b) { return a - b }).slice(0, 2)`,
@@ -278,6 +322,7 @@ return heap[0]`,
   }
   if (family === 'tree') {
     const input = treeInput(tier, variant)
+    const edge = edgeNote(input)
     return {
       setup: `const input = ${JSON.stringify(input)}`,
       answer: `function walk(node) {
@@ -291,6 +336,7 @@ return walk(0)`,
     }
   }
   const input = graphInput(tier, variant)
+  const edge = edgeNote(input)
   return {
     setup: `const input = ${JSON.stringify(input)}`,
     answer: `if (input.length === 0) return []
@@ -314,19 +360,89 @@ return order`,
   }
 }
 
+function boundQuestion(
+  level: number,
+  family: 'const' | 'search' | 'pairs',
+  variant: number,
+): { setup: string; answer: string; why: string } {
+  const tier = tierOf(level)
+  const count = Math.min(6, itemCount(tier, variant))
+  if (family === 'const') {
+    const input = Array.from({ length: count }, (_, index) => 3 + ((index + tier) % 5))
+    const read =
+      variant === 1 ? 'input[input.length - 1]' : variant === 2 ? 'input[2]' : variant === 3 ? 'input[1]' : 'input[0]'
+    return {
+      setup: `const input = ${JSON.stringify(input)}`,
+      answer: `return ${read}`,
+      why: 'One index is read. The rest of the array is not visited.',
+    }
+  }
+  if (family === 'search') {
+    const input = Array.from({ length: count }, (_, index) => (index + 1) * 2 + (tier % 3))
+    const at = Math.min(count - 1, 1 + (tier % 3))
+    const target = variant % 2 === 0 ? input[at] : input[0] + 1
+    return {
+      setup: `const input = ${JSON.stringify(input)}`,
+      answer: `var target = ${target}
+var low = 0
+var high = input.length - 1
+var found = -1
+while (low <= high) {
+  var mid = Math.floor((low + high) / 2)
+  if (input[mid] === target) {
+    found = mid
+    break
+  }
+  if (input[mid] < target) low = mid + 1
+  else high = mid - 1
+}
+return found`,
+      why: 'The range starts across the whole sorted array. Each step keeps the half that can still hold the target.',
+    }
+  }
+  const input = Array.from({ length: count }, (_, index) => 1 + ((index * 2 + tier) % 7))
+  const target = input[0] + input[input.length - 1]
+  return {
+    setup: `const input = ${JSON.stringify(input)}`,
+    answer: `var target = ${target}
+var pairs = 0
+for (var i = 0; i < input.length; i += 1) {
+  for (var j = i + 1; j < input.length; j += 1) {
+    if (input[i] + input[j] === target) pairs += 1
+  }
+}
+return pairs`,
+    why: 'Every later item is checked against the current one. The count is how many of those pairs sum to the target.',
+  }
+}
+
 const rounds: string[] = []
+const lengths: number[] = []
 
 for (const level of LEVELS) {
   for (const family of FAMILIES) {
     for (let variant = 0; variant < 4; variant += 1) {
       const id = `pat-${level}-${family}-${variant}`
       const built = questionFor(level, family, variant)
+      const input = await execute(built.setup, 'return input')
+      const length = Array.isArray(input) ? input.length : -1
+      const allowedShort = id === 'pat-0-two-1' || id === 'pat-0-tree-2'
+      if (!allowedShort && length < 4) throw new Error(`${id} has ${length} items`)
+      lengths.push(length)
       const answerBoard = await draw(built.setup, built.answer)
-      const [first, second] = await wrongPair(built.setup, built.answer)
+      const [first, second] = built.wrongs
+        ? [built.wrongs[0], built.wrongs[1]]
+        : await wrongPair(built.setup, built.answer)
+      if (built.wrongs) {
+        const firstBoard = await draw(built.setup, first)
+        const secondBoard = await draw(built.setup, second)
+        if (sameBoard(firstBoard, answerBoard) || sameBoard(secondBoard, answerBoard) || sameBoard(firstBoard, secondBoard)) {
+          throw new Error(`${id} map choices are not distinct`)
+        }
+      }
       const firstBoard = await draw(built.setup, first)
       const secondBoard = await draw(built.setup, second)
-      const value = await execute(built.setup, built.answer)
-      const shown = typeof value === 'string' ? JSON.stringify(value) : JSON.stringify(value)
+      const shown = shownValue(await execute(built.setup, built.answer))
       rounds.push(`  {
     id: ${JSON.stringify(id)},
     topic: 'pattern',
@@ -349,6 +465,41 @@ for (const level of LEVELS) {
   }
 }
 
+for (const level of LEVELS) {
+  for (const family of ['const', 'search', 'pairs'] as const) {
+    for (let variant = 0; variant < 4; variant += 1) {
+      const id = `pat-${level}-${family}-${variant}`
+      const built = boundQuestion(level, family, variant)
+      const input = await execute(built.setup, 'return input')
+      const length = Array.isArray(input) ? input.length : -1
+      if (length < 4) throw new Error(`${id} has ${length} items`)
+      lengths.push(length)
+      const answerBoard = await draw(built.setup, built.answer)
+      const [first, second] = await wrongPair(built.setup, built.answer)
+      const firstBoard = await draw(built.setup, first)
+      const secondBoard = await draw(built.setup, second)
+      const shown = shownValue(await execute(built.setup, built.answer))
+      rounds.push(`  {
+    id: ${JSON.stringify(id)},
+    topic: 'pattern',
+    prompt: 'What does this return?',
+    before: ${emitBoard(await draw(built.setup, 'return input'))},
+    code: ${JSON.stringify(built.answer)},
+    setup: ${JSON.stringify(built.setup)},
+    run: ${JSON.stringify(built.answer)},
+    choices: [
+      { id: 'yes', board: ${emitBoard(answerBoard)} },
+      { id: 'no-1', board: ${emitBoard(firstBoard)} },
+      { id: 'no-2', board: ${emitBoard(secondBoard)} },
+    ],
+    answerId: 'yes',
+    why: ${JSON.stringify(`${built.why} The result is ${shown}.`)},
+    level: ${level},
+  }`)
+    }
+  }
+}
+
 const body = rounds.join(',\n')
 const imports = ['array', 'scalar']
 if (body.includes('matrix(')) imports.push('matrix')
@@ -362,4 +513,11 @@ ${rounds.join(',\n')}
 ]
 `
 writeFileSync(new URL('../src/play/pattern-bank.ts', import.meta.url), file)
-console.log(`wrote ${rounds.length} pattern questions`)
+const short = lengths.filter((length) => length < 4).length
+const tally = new Map<number, number>()
+for (const length of lengths) tally.set(length, (tally.get(length) ?? 0) + 1)
+const spread = [...tally.entries()]
+  .sort((left, right) => left[0] - right[0])
+  .map(([length, count]) => `${length}:${count}`)
+  .join(' ')
+console.log(`wrote ${rounds.length} pattern questions; short inputs ${short}; lengths ${spread}`)

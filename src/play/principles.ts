@@ -74,6 +74,28 @@ function recursiveNames(code: string): string[] {
   return names
 }
 
+function constantRead(code: string): boolean {
+  return /return input\[/.test(code) && !/for\s*\(/.test(code) && !/while\s*\(/.test(code)
+}
+
+/** A for whose braces contain another for. Two loops one after another do not count. */
+function hasNestedFor(code: string): boolean {
+  const starts: number[] = []
+  const re = /for\s*\(/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(code))) starts.push(match.index)
+  for (let outer = 0; outer < starts.length; outer += 1) {
+    const brace = code.indexOf('{', starts[outer])
+    if (brace < 0) continue
+    const end = matchingBrace(code, brace)
+    if (end < 0) continue
+    for (let inner = outer + 1; inner < starts.length; inner += 1) {
+      if (starts[inner] > brace && starts[inner] < end) return true
+    }
+  }
+  return false
+}
+
 function matchingBrace(code: string, open: number): number {
   let depth = 0
   for (let index = open; index < code.length; index += 1) {
@@ -109,7 +131,9 @@ export function principleTags(round: Taggable): string[] {
   if (/\.sort\s*\(|toSorted\s*\(/.test(code)) tags.push('sorting')
   if (/new\s+Map\b/.test(code) || round.topic === 'map') tags.push('hash map')
   if (!bfs && (/new\s+Set\b/.test(code) || round.topic === 'set')) tags.push('hash set')
-  if (tags.length === 0) tags.push('basic')
+  if (/Math\.floor\(\(low \+ high\) \/ 2\)/.test(code)) tags.push('binary search')
+  if (hasNestedFor(code)) tags.push('nested loops')
+  if (tags.length === 0) tags.push(constantRead(code) ? 'constant' : 'basic')
   const unique = [...new Set(tags)].slice(0, 3)
   for (const edge of edgeTags(round.setup)) {
     if (unique.length >= 4) break
@@ -121,6 +145,24 @@ export function principleTags(round: Taggable): string[] {
 export function bigOFor(round: Taggable): { answer: string; why: string } | null {
   const tags = principleTags(round).filter((tag) => !isEdgeTag(tag))
   if (tags.length === 1 && tags[0] === 'basic') return null
+  if (tags.includes('nested loops')) {
+    return {
+      answer: 'O(n²)',
+      why: 'The inner loop runs across the array for each step of the outer loop. That is about n × n steps.',
+    }
+  }
+  if (tags.includes('binary search')) {
+    return {
+      answer: 'O(log n)',
+      why: 'Each step keeps one half of the remaining sorted array, so the number of steps is log n.',
+    }
+  }
+  if (tags.includes('constant')) {
+    return {
+      answer: 'O(1)',
+      why: 'The code reads one slot and stops. A longer array does not add steps.',
+    }
+  }
   if (tags.includes('sorting') || tags.includes('heap')) {
     return {
       answer: 'O(n log n)',

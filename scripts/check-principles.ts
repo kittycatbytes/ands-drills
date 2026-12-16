@@ -40,6 +40,11 @@ assert.equal(questionNumber('r14-function-99'), 9740)
 assert.equal(questionNumber('pat-0-two-0'), 9741)
 assert.deepEqual(locateQuestion(9741), { id: 'pat-0-two-0' })
 assert.equal(questionNumber('pat-14-bfs-3'), 10260)
+assert.equal(bigOFor(patternRounds.find((item) => item.id === 'pat-0-const-0')!)?.answer, 'O(1)')
+assert.equal(bigOFor(patternRounds.find((item) => item.id === 'pat-0-search-0')!)?.answer, 'O(log n)')
+assert.equal(bigOFor(patternRounds.find((item) => item.id === 'pat-0-pairs-0')!)?.answer, 'O(n²)')
+assert.equal(bigOFor(patternRounds.find((item) => item.id === 'pat-0-window-0')!)?.answer, 'O(n)')
+assert.equal(bigOFor(patternRounds.find((item) => item.id === 'pat-0-sort-0')!)?.answer, 'O(n log n)')
 
 const expectTag: Record<string, string> = {
   two: 'two pointers',
