@@ -94,8 +94,8 @@ const arrayFill: Scenario[] = [
     'array',
     nums([2, 4, 6, 8, 10]),
     'return input.filter((_, i) => i % 2 === 0)',
-    ['return input.filter((_, i) => i % 2 === 1)', 'return input.slice(0, 2)'],
-    'Even indexes pick 2, 6, and 10. The odd indexes are the other column. slice(0, 2) is only the first pair.',
+    ['return input.filter((n) => n % 2 === 0)', 'return input.filter((_, i) => i % 2 === 1)'],
+    'The callback skips the value and keeps even indexes: 2, 6, and 10. Filtering the values would keep 2, 4, 6, 8, and 10, because every item is even. Odd indexes are 4 and 8.',
   ),
   ask(
     'fill-a09',

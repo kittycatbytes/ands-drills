@@ -25,9 +25,21 @@ async function seedBench(db: Db) {
   for (const bench of benchPlayers) {
     await db.query(
       `insert into players (id, email, display_name, icon, score, rounds_played, first_correct, first_total)
-       values ($1, $2, $3, $4, $5, 2, 8, 10)
-       on conflict (id) do nothing`,
-      [`bench-${bench.icon}-${bench.score}`, `${bench.score}@bench.invalid`, bench.name, bench.icon, bench.score],
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
+       on conflict (id) do update set
+         rounds_played = excluded.rounds_played,
+         first_correct = excluded.first_correct,
+         first_total = excluded.first_total`,
+      [
+        `bench-${bench.icon}-${bench.score}`,
+        `${bench.score}@bench.invalid`,
+        bench.name,
+        bench.icon,
+        bench.score,
+        bench.roundsPlayed,
+        bench.firstCorrect,
+        bench.firstTotal,
+      ],
     )
   }
 }

@@ -37,7 +37,7 @@ export function SoundToggle() {
       onClick={toggle}
     >
       <Speaker on={on} />
-      Sound {on ? 'on' : 'off'}
+      <span className="sound-label">Sound {on ? 'on' : 'off'}</span>
     </button>
   )
 }

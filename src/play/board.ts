@@ -56,3 +56,15 @@ export function valueToBoard(value: unknown): Board {
 export function sameBoard(left: Board, right: Board): boolean {
   return JSON.stringify(left) === JSON.stringify(right)
 }
+
+/** Rebuild `const input = ...` from the stored input board. */
+export function inputSetup(board: Board): string {
+  if (board.kind === 'array') return `const input = ${JSON.stringify(board.items)}`
+  if (board.kind === 'matrix') return `const input = ${JSON.stringify(board.rows)}`
+  if (board.kind === 'set') return `const input = new Set(${JSON.stringify(board.items)})`
+  if (board.kind === 'map') return `const input = new Map(${JSON.stringify(board.entries)})`
+  if (board.text === 'undefined') return 'const input = undefined'
+  if (board.text === 'true' || board.text === 'false' || board.text === 'null') return `const input = ${board.text}`
+  if (/^-?\d+(?:\.\d+)?$/.test(board.text)) return `const input = ${board.text}`
+  return `const input = ${JSON.stringify(board.text)}`
+}

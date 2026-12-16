@@ -10,6 +10,7 @@ import {
   firstMark,
   PERFECT_BONUS,
   pointsUntilCheckpoint,
+  speedBonus,
   rankFor,
   rankProgress,
   threshold,
@@ -43,6 +44,16 @@ assert.deepEqual(rankProgress(300_000, 3), { percent: 100, label: 'Grandmaster I
 assert.equal(firstMark(6, 10), 'novice')
 assert.equal(firstMark(7, 10), 'gifted')
 assert.equal(PERFECT_BONUS, 500)
+assert.deepEqual(speedBonus('array', 3_999), { label: 'SUPER SPEEDY!', points: 500 })
+assert.deepEqual(speedBonus('matrix', 0), { label: 'SUPER SPEEDY!', points: 500 })
+assert.deepEqual(speedBonus('set', 4_000), { label: 'SPEEDY!', points: 250 })
+assert.deepEqual(speedBonus('map', 5_999), { label: 'SPEEDY!', points: 250 })
+assert.equal(speedBonus('array', 6_000), null)
+assert.equal(speedBonus('loop', 100), null)
+assert.equal(speedBonus('build', 100), null)
+assert.equal(speedBonus('promise', 100), null)
+assert.equal(speedBonus('function', 100), null)
+assert.equal(speedBonus('pattern', 100), null)
 assert.equal(checkpointIndex(1499), 0)
 assert.equal(checkpointIndex(1500), 1)
 assert.equal(checkpointIndex(3000), 2)

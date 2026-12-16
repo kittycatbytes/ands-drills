@@ -23,18 +23,21 @@ import {
   firstMark,
   PERFECT_BONUS,
   pointsUntilCheckpoint,
+  speedBonus,
   rankFor,
   type Rank,
 } from './play/ranks.ts'
-import { playCheckpoint, playCorrect, playPerfect } from './play/sound.ts'
+import { SpeedFlash } from './play/SpeedFlash.tsx'
+import { playCheckpoint, playCorrect, playGrow, playPerfect } from './play/sound.ts'
 import { BotFollowUp } from './play/BotFollowUp.tsx'
-import { visibleCode } from './play/follow-up.ts'
+import { inputSetup } from './play/board.ts'
 import { flushCareer, rememberPlayer, type Player, type RosterEntry } from './play/api.ts'
 import { bigOFor, isEdgeTag, principleTags, recursionSteps } from './play/principles.ts'
 import { questionNumber } from './play/question-numbers.ts'
 import {
   quizLengths,
   roundByNumber,
+  choosesCode,
   roundsFor,
   sections,
   shuffle,
@@ -52,10 +55,6 @@ function questionFromPath(): number | null {
   if (!match) return null
   const number = Number(match[1])
   return Number.isInteger(number) ? number : null
-}
-
-function showRun(run: string): string {
-  return run
 }
 
 function pointsFor(streakBefore: number): number {
@@ -82,10 +81,15 @@ function scrollToStart() {
   document.querySelector('.start-run')?.scrollIntoView({ behavior: 'smooth', block: 'end' })
 }
 
-function selectionLabel(topics: readonly Topic[]): string {
-  const labels = sections.filter((section) => topics.includes(section.id)).map((section) => section.label)
-  if (labels.length === sections.length) return 'All sections'
-  return labels.join(', ')
+function selectionLabel(topics: readonly Topic[]) {
+  const picked = sections.filter((section) => topics.includes(section.id))
+  if (picked.length === sections.length) return 'All sections'
+  return picked.map((section, index) => (
+    <span key={section.id}>
+      {index > 0 ? ', ' : null}
+      <span className={section.id === 'function' ? 'keep-case' : undefined}>{section.label}</span>
+    </span>
+  ))
 }
 
 export function PlayPage() {
@@ -102,6 +106,8 @@ export function PlayPage() {
   const [bestStreak, setBestStreak] = useState(0)
   const [misses, setMisses] = useState<Round[]>([])
   const [flash, setFlash] = useState<Rank | null>(null)
+  const [speed, setSpeed] = useState<{ label: string; points: number } | null>(null)
+  const shownAt = useRef(0)
   const [checkpoint, setCheckpoint] = useState<string | null>(null)
   const [sectionCounts, setSectionCounts] = useState<Record<string, number>>(() => readSectionCounts(null))
   const [progressId, setProgressId] = useState<string | null>(null)
@@ -195,10 +201,15 @@ export function PlayPage() {
     }
   }, [])
 
+  useLayoutEffect(() => {
+    shownAt.current = performance.now()
+    setSpeed(null)
+  }, [round?.id])
+
   const choices = useMemo(() => (round ? shuffle(round.choices) : []), [round])
   const tags = round ? principleTags(round) : []
   const steps = useMemo(
-    () => (round ? recursionSteps(round.setup, round.run ?? round.code ?? '') : null),
+    () => (round ? recursionSteps(inputSetup(round.input), round.code) : null),
     [round],
   )
   const bonus = round ? bigOFor(round) : null
@@ -265,10 +276,14 @@ export function PlayPage() {
 
   function choose(choice: Choice) {
     if (!round || picked) return
+    const bonus =
+      choice.id === round.answerId ? speedBonus(round.topic, performance.now() - shownAt.current) : null
+    setSpeed(bonus)
     setPicked(choice.id)
+    if (bonus) playGrow()
     if (direct) return
     if (choice.id === round.answerId) {
-      const gained = pointsFor(streak)
+      const gained = pointsFor(streak) + (bonus?.points ?? 0)
       const nextScore = career.score + gained
       const nextStreak = streak + 1
       celebrateGain(career.score, career.roundsPlayed, nextScore, career.roundsPlayed, nextStreak)
@@ -479,7 +494,7 @@ export function PlayPage() {
     )
   }
 
-  const matching = Boolean(round.after)
+  const matching = choosesCode(round)
 
   return (
     <section className="play-round" aria-labelledby="round-prompt">
@@ -500,7 +515,11 @@ export function PlayPage() {
         </p>
       </div>
       <p className="topic-chip">
-        {sections.find((section) => section.id === round.topic)?.label} · {beltFor(sectionCounts[round.topic] ?? 0).label}
+        <span className={round.topic === 'function' ? 'keep-case' : undefined}>
+          {sections.find((section) => section.id === round.topic)?.label}
+        </span>
+        {' · '}
+        {beltFor(sectionCounts[round.topic] ?? 0).label}
       </p>
       {direct ? (
         <button type="button" onClick={leaveDirect}>
@@ -515,20 +534,20 @@ export function PlayPage() {
       </h2>
       {openNumber === round.id ? <p className="question-number">Question {questionNumber(round.id)}</p> : null}
       <div className={matching ? 'stage pair-stage' : 'stage'}>
-        {round.before ? <BoardView board={round.before} indexes={round.before.kind === 'array'} /> : null}
-        {matching && round.after ? (
+        <BoardView board={round.input} indexes={round.input.kind === 'array'} />
+        {matching ? (
           <>
             <p className="stage-arrow" aria-hidden="true">
               →
             </p>
-            <BoardView board={round.after} indexes={round.after.kind === 'array'} />
+            <BoardView board={round.answer} indexes={round.answer.kind === 'array'} />
           </>
         ) : null}
       </div>
       <div
         className={`answer-view${answerView.wrap ? ' wrap' : ''}${answerView.wide ? ' wide' : ''}${answerView.light ? ' light' : ''}`}
       >
-        {round.code ? <pre className="round-code">{visibleCode(round.code, round.run)}</pre> : null}
+        {matching ? null : <pre className="round-code">{round.code}</pre>}
         <div className="play-choices" role="group" aria-label="Choices" ref={choicesRef}>
           {choices.map((choice) => {
             const isPicked = picked === choice.id
@@ -542,16 +561,21 @@ export function PlayPage() {
                 disabled={answered}
                 onClick={() => choose(choice)}
               >
-                {choice.board ? (
-                  <BoardView board={choice.board} indexes={choice.board.kind === 'array'} />
+                {choice.value ? (
+                  <BoardView board={choice.value} indexes={choice.value.kind === 'array'} />
                 ) : null}
-                {choice.run ? <pre>{showRun(choice.run)}</pre> : null}
+                {choice.code ? <pre>{choice.code}</pre> : null}
               </button>
             )
           })}
         </div>
         <div className="answer-meta">
-          <AnswerTools view={answerView} showWrap={showWrap} onToggle={toggleAnswerView} />
+          <AnswerTools
+            view={answerView}
+            showWrap={showWrap}
+            snippet={`${inputSetup(round.input)}\n${round.code}`}
+            onToggle={toggleAnswerView}
+          />
           <ul className="principle-tags">
             {tags.map((tag) => (
               <li key={tag} className={isEdgeTag(tag) ? 'edge' : undefined}>
@@ -569,7 +593,7 @@ export function PlayPage() {
           <p className={correct ? 'badge pass' : 'badge fail'}>{correct ? 'Yes' : 'Not that one'}</p>
           {correct && !direct ? (
             <p className={streak >= 2 ? 'gain combo' : 'gain'}>
-              +{pointsFor(streak - 1)}
+              +{pointsFor(streak - 1) + (speed?.points ?? 0)}
               {streak >= 2 ? <span>combo {streak}</span> : null}
             </p>
           ) : null}
@@ -591,6 +615,7 @@ export function PlayPage() {
           )}
         </div>
       ) : null}
+      {speed ? <SpeedFlash label={speed.label} points={speed.points} /> : null}
       {flash ? <LevelFlash rank={flash} onDone={clearFlash} /> : null}
       {checkpoint ? <CheckpointFlash title={checkpoint} onDone={clearCheckpoint} /> : null}
       {overlay}

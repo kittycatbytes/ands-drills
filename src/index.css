@@ -1054,12 +1054,146 @@ button.primary:disabled {
   }
 }
 
+.speed-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: rgba(8, 2, 16, 0.72);
+  animation: speed-fade 2.6s linear forwards;
+}
+
+.speed-burst {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 12px;
+  height: 12px;
+}
+
+.speed-burst span {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: var(--accent);
+  animation: speed-burst 0.7s steps(5, end) forwards;
+  transform: rotate(calc(var(--i) * 30deg)) translateY(0);
+}
+
+.speed-copy {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 4.5rem;
+}
+
+.speed-word,
+.speed-points {
+  margin: 0;
+  font-family: var(--pixel);
+  text-align: center;
+  text-shadow: 4px 4px 0 #07030d;
+}
+
+.speed-word {
+  font-size: clamp(1.05rem, 4.4vw, 1.9rem);
+  color: var(--accent);
+  animation:
+    speed-explode 0.4s steps(4, end),
+    speed-blink 0.8s linear,
+    speed-word-out 0.01s 0.85s forwards;
+}
+
+.speed-points {
+  position: absolute;
+  font-size: clamp(1.5rem, 6vw, 2.6rem);
+  color: var(--hud);
+  opacity: 0;
+  animation: speed-amount 0.45s 0.9s steps(3, end) forwards;
+}
+
+@keyframes speed-explode {
+  0% {
+    transform: scale(0.15);
+  }
+  65% {
+    transform: scale(1.45);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes speed-blink {
+  0%,
+  18%,
+  36%,
+  54%,
+  72%,
+  100% {
+    opacity: 1;
+  }
+  9%,
+  27%,
+  45%,
+  63% {
+    opacity: 0;
+  }
+}
+
+@keyframes speed-word-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes speed-amount {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.35);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes speed-burst {
+  100% {
+    opacity: 0;
+    transform: rotate(calc(var(--i) * 30deg)) translateY(-140px);
+  }
+}
+
+@keyframes speed-fade {
+  0%,
+  76% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 .topic-chip {
   margin: 8px 0 0;
   color: var(--accent);
   font-size: 0.78rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+}
+
+.topic-chip .keep-case,
+.eyebrow .keep-case {
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 .stage {
@@ -1280,12 +1414,37 @@ button.primary:disabled {
   .board-pager {
     display: none;
   }
+
+  .player-corner > span,
+  .sound-label {
+    display: none;
+  }
+
+  .sound-toggle {
+    padding: 6px;
+  }
 }
 
 .pixel-badge {
   display: block;
   shape-rendering: crispEdges;
 }
+
+.avatar-sprite {
+  display: inline-block;
+  flex: none;
+  background-image: url('./play/avatar-sprite.png');
+  background-repeat: no-repeat;
+  background-size: 500% 100%;
+  image-rendering: pixelated;
+  vertical-align: middle;
+}
+
+.avatar-sprite-0 { background-position: 0% 0; }
+.avatar-sprite-1 { background-position: 25% 0; }
+.avatar-sprite-2 { background-position: 50% 0; }
+.avatar-sprite-3 { background-position: 75% 0; }
+.avatar-sprite-4 { background-position: 100% 0; }
 
 .account-line,
 .name-form {
@@ -1445,12 +1604,6 @@ button.primary:disabled {
   image-rendering: pixelated;
 }
 
-.cheer-layer:has(.ring-svg) {
-  height: auto;
-  background: #16325c;
-}
-
-.cheer-svg.ring-svg,
 .cheer-svg.hall-svg {
   width: min(720px, 100%);
   height: auto;
@@ -1796,6 +1949,10 @@ button.primary:disabled {
   body:not(:has(.anim-admin)) .bonus-choices button.got-it,
   body:not(:has(.anim-admin)) .bonus-burst span,
   body:not(:has(.anim-admin)) .checkpoint-flash,
+  body:not(:has(.anim-admin)) .speed-flash,
+  body:not(:has(.anim-admin)) .speed-word,
+  body:not(:has(.anim-admin)) .speed-points,
+  body:not(:has(.anim-admin)) .speed-burst span,
   body:not(:has(.anim-admin)) .level-flash svg,
   body:not(:has(.anim-admin)) .cheer-arm,
   body:not(:has(.anim-admin)) .confetti,
@@ -1898,8 +2055,26 @@ button.primary:disabled {
 }
 
 .anim-admin .checkpoint-flash,
-.anim-admin .level-flash {
+.anim-admin .level-flash,
+.anim-admin .speed-flash {
   position: absolute;
+}
+
+.anim-stage:has(.speed-flash) {
+  min-height: 220px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body:not(:has(.anim-admin)) .speed-flash {
+    background: transparent;
+    align-content: start;
+    padding-top: 14vh;
+  }
+
+  body:not(:has(.anim-admin)) .speed-points {
+    position: static;
+    opacity: 1;
+  }
 }
 
 .anim-admin .level-flash {
@@ -1926,6 +2101,13 @@ button.primary:disabled {
   font-family: var(--pixel);
   font-size: 0.55rem;
   line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .player-corner {
+    padding: 4px;
+    gap: 0;
+  }
 }
 
 .icon-picks {
@@ -2017,6 +2199,21 @@ button.primary:disabled {
   place-items: center;
   padding: 24px;
   background: rgba(7, 3, 13, 0.72);
+}
+
+.confirm-backdrop {
+  z-index: 40;
+}
+
+.confirm-card h2 {
+  margin: 0 0 16px;
+  font-size: 0.72rem;
+  line-height: 1.7;
+}
+
+.confirm-actions {
+  display: flex;
+  gap: 12px;
 }
 
 .modal-card {

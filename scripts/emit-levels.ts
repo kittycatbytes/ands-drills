@@ -17,11 +17,10 @@ type RoundFile = {
   level: number
   trick: boolean
   prompt: string
-  before: Board
+  input: Board
   code: string
-  setup: string
-  run: string
-  choices: { id: string; board: Board }[]
+  answer: Board
+  choices: { id: string; value: Board }[]
   answerId: 'yes'
   why: string
 }
@@ -71,10 +70,6 @@ async function drawSettled(setup: string, run: string): Promise<Board> {
       ? await (value as Promise<unknown>)
       : value
   return valueToBoard(settled)
-}
-
-function showRun(run: string): string {
-  return run
 }
 
 function numbers(tier: number, variant: number, attempt: number): number[] {
@@ -885,15 +880,14 @@ function materialize(topic: Topic, level: number, tier: number, slot: number, tr
         level,
         trick,
         prompt: draft.prompt,
-        before,
-        code: showRun(draft.answer),
-        setup: draft.setup,
-        run: draft.answer,
+        input: before,
+        code: draft.answer,
+        answer: answerBoard,
         choices: [
-          { id: 'yes', board: answerBoard },
-          { id: 'no-1', board: chosen[0].board },
-          { id: 'no-2', board: chosen[1].board },
-          { id: 'no-3', board: chosen[2].board },
+          { id: 'yes', value: answerBoard },
+          { id: 'no-1', value: chosen[0].board },
+          { id: 'no-2', value: chosen[1].board },
+          { id: 'no-3', value: chosen[2].board },
         ],
         answerId: 'yes',
         why: draft.why,
@@ -936,15 +930,14 @@ async function materializeSettled(topic: Topic, level: number, tier: number, slo
         level,
         trick,
         prompt: draft.prompt,
-        before,
-        code: showRun(draft.answer),
-        setup: draft.setup,
-        run: draft.answer,
+        input: before,
+        code: draft.answer,
+        answer: answerBoard,
         choices: [
-          { id: 'yes', board: answerBoard },
-          { id: 'no-1', board: chosen[0].board },
-          { id: 'no-2', board: chosen[1].board },
-          { id: 'no-3', board: chosen[2].board },
+          { id: 'yes', value: answerBoard },
+          { id: 'no-1', value: chosen[0].board },
+          { id: 'no-2', value: chosen[1].board },
+          { id: 'no-3', value: chosen[2].board },
         ],
         answerId: 'yes',
         why: draft.why,
@@ -972,7 +965,7 @@ for (let level = 3; level <= 14; level += 1) {
       rounds.push(materialize(topic, level, tier, slot, slot < tricksForTopic))
     }
   }
-  const mean = rounds.reduce((sum, round) => sum + countSteps(round.run), 0) / rounds.length
+  const mean = rounds.reduce((sum, round) => sum + countSteps(round.code), 0) / rounds.length
   const trickTotal = rounds.filter((round) => round.trick).length
   means.push(mean)
   tricks.push(trickTotal)

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { inputSetup } from '../src/play/board.ts'
 import { patternRounds } from '../src/play/pattern-bank.ts'
+import { rounds } from '../src/play/rounds.ts'
 import { bigOFor, principleTags, recursionSteps, type Taggable } from '../src/play/principles.ts'
 import { locateQuestion, questionNumber } from '../src/play/question-numbers.ts'
 
@@ -45,6 +47,13 @@ assert.equal(bigOFor(patternRounds.find((item) => item.id === 'pat-0-search-0')!
 assert.equal(bigOFor(patternRounds.find((item) => item.id === 'pat-0-pairs-0')!)?.answer, 'O(n²)')
 assert.equal(bigOFor(patternRounds.find((item) => item.id === 'pat-0-window-0')!)?.answer, 'O(n)')
 assert.equal(bigOFor(patternRounds.find((item) => item.id === 'pat-0-sort-0')!)?.answer, 'O(n log n)')
+assert.equal(bigOFor(patternRounds.find((item) => item.id === 'pat-0-map-0')!)?.answer, 'O(n)')
+assert.equal(bigOFor(patternRounds.find((item) => item.id === 'pat-0-set-0')!)?.answer, 'O(n)')
+assert.equal(bigOFor(rounds.find((item) => item.id === 'fill-p14')!)?.answer, 'O(1)')
+assert.equal(bigOFor(rounds.find((item) => item.id === 'set-add')!)?.answer, 'O(1)')
+assert.equal(bigOFor(rounds.find((item) => item.id === 'set-dedupe')!)?.answer, 'O(n)')
+assert.equal(bigOFor(rounds.find((item) => item.id === 'bank-s21')!)?.answer, 'O(n)')
+assert.equal(bigOFor(rounds.find((item) => item.id === 'bank-p24')!)?.answer, 'O(n)')
 
 const expectTag: Record<string, string> = {
   two: 'two pointers',
@@ -68,7 +77,7 @@ for (const [family, tag] of Object.entries(expectTag)) {
 const tree = patternRounds.find((item) => item.id === 'pat-0-tree-2')
 assert.ok(tree)
 assert.ok(principleTags(tree).includes('single'))
-const trace = recursionSteps(tree.setup, tree.run ?? '')
+const trace = recursionSteps(inputSetup(tree.input), tree.code)
 assert.ok(trace?.some((line) => line.startsWith('walk(')))
 const empty = patternRounds.find((item) => item.id === 'pat-0-two-1')
 assert.ok(empty)

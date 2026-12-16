@@ -19,10 +19,6 @@ async function draw(setup: string, run: string): Promise<Board> {
   }
 }
 
-function showRun(run: string): string {
-  return run
-}
-
 function emitBoard(board: Board): string {
   if (board.kind === 'array') return `array(${JSON.stringify(board.items)})`
   if (board.kind === 'matrix') return `matrix(${JSON.stringify(board.rows)})`
@@ -51,28 +47,23 @@ async function emitRound(scenario: Scenario): Promise<string> {
     `    id: ${JSON.stringify(scenario.id)},`,
     `    topic: ${JSON.stringify(scenario.topic)},`,
     `    prompt: ${JSON.stringify(scenario.prompt)},`,
-    `    before: ${emitBoard(before)},`,
   ]
 
+  lines.push(`    input: ${emitBoard(before)},`, `    code: ${JSON.stringify(scenario.answer)},`, `    answer: ${emitBoard(answerBoard)},`)
   if (scenario.mode === 'predict') {
     lines.push(
-      `    code: ${JSON.stringify(showRun(scenario.answer))},`,
-      `    setup: ${JSON.stringify(scenario.setup)},`,
-      `    run: ${JSON.stringify(scenario.answer)},`,
       '    choices: [',
-      `      { id: 'yes', board: ${emitBoard(answerBoard)} },`,
-      `      { id: 'no-1', board: ${emitBoard(wrongBoards[0])} },`,
-      `      { id: 'no-2', board: ${emitBoard(wrongBoards[1])} },`,
+      `      { id: 'yes', value: ${emitBoard(answerBoard)} },`,
+      `      { id: 'no-1', value: ${emitBoard(wrongBoards[0])} },`,
+      `      { id: 'no-2', value: ${emitBoard(wrongBoards[1])} },`,
       '    ],',
     )
   } else {
     lines.push(
-      `    after: ${emitBoard(answerBoard)},`,
-      `    setup: ${JSON.stringify(scenario.setup)},`,
       '    choices: [',
-      `      { id: 'yes', run: ${JSON.stringify(scenario.answer)} },`,
-      `      { id: 'no-1', run: ${JSON.stringify(scenario.wrong[0])} },`,
-      `      { id: 'no-2', run: ${JSON.stringify(scenario.wrong[1])} },`,
+      `      { id: 'yes', code: ${JSON.stringify(scenario.answer)} },`,
+      `      { id: 'no-1', code: ${JSON.stringify(scenario.wrong[0])} },`,
+      `      { id: 'no-2', code: ${JSON.stringify(scenario.wrong[1])} },`,
       '    ],',
     )
   }

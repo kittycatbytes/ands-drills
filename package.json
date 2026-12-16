@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
-    "check": "node --experimental-strip-types scripts/check-drills.ts && node --experimental-strip-types scripts/check-play.ts && node --experimental-strip-types scripts/check-ranks.ts && node --experimental-strip-types scripts/check-levels.ts && node --experimental-strip-types scripts/check-players.ts && node --experimental-strip-types scripts/check-principles.ts",
+    "check": "node --experimental-strip-types scripts/check-drills.ts && node --experimental-strip-types scripts/check-play.ts && node --experimental-strip-types scripts/check-ranks.ts && node --experimental-strip-types scripts/check-levels.ts && node --experimental-strip-types scripts/check-players.ts && node --experimental-strip-types scripts/check-principles.ts && node --experimental-strip-types scripts/check-questions.ts",
     "preview": "vite preview"
   },
   "dependencies": {

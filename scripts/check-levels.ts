@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { sameBoard, valueToBoard, type Board } from '../src/play/board.ts'
+import { inputSetup, sameBoard, valueToBoard, type Board } from '../src/play/board.ts'
 import type { Round } from '../src/play/rounds.ts'
 
-async function draw(setup: string, run: string): Promise<Board> {
-  const value: unknown = new Function(`${setup}\n${run}`)()
+async function draw(round: Round): Promise<Board> {
+  const value: unknown = new Function(`${inputSetup(round.input)}\n${round.code}`)()
   const settled =
     value && typeof value === 'object' && typeof (value as Promise<unknown>).then === 'function'
       ? await (value as Promise<unknown>)
@@ -42,20 +42,20 @@ for (let level = 3; level <= 14; level += 1) {
     assert.equal(round.choices.length, 4, `${round.id} choices`)
     counts[round.topic] += 1
     if (round.trick) tricks += 1
-    steps += countSteps(round.run ?? '')
-    const actual = await draw(round.setup, round.run ?? '')
-    const answer = round.choices.find((choice) => choice.id === round.answerId)
-    assert.ok(answer?.board && sameBoard(actual, answer.board), `${round.id} answer`)
+    steps += countSteps(round.code)
+    const actual = await draw(round)
+    assert.ok(sameBoard(actual, round.answer), `${round.id} answer`)
     const seen = new Set<string>()
     for (const choice of round.choices) {
-      const key = JSON.stringify(choice.board)
+      const key = JSON.stringify(choice.value)
       assert.ok(!seen.has(key), `${round.id} repeats a board`)
       seen.add(key)
-      if (choice.id !== round.answerId && choice.board && sameBoard(actual, choice.board)) {
+      if (choice.id === round.answerId) assert.ok(choice.value && sameBoard(choice.value, round.answer), `${round.id} choice`)
+      if (choice.id !== round.answerId && choice.value && sameBoard(actual, choice.value)) {
         assert.fail(`${round.id} distractor matches`)
       }
     }
-    assert.ok(countSteps(round.run ?? '') >= Math.min(6, tier + 1), `${round.id} steps`)
+    assert.ok(countSteps(round.code) >= Math.min(6, tier + 1), `${round.id} steps`)
   }
   for (const topic of topics) assert.equal(counts[topic], totals[topic], `${level} ${topic}`)
   const mean = steps / rounds.length

@@ -29,15 +29,18 @@ export function PlayerModals({
   const [icon, setIcon] = useState<PlayerIconId>('smile-yellow')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  const [confirmId, setConfirmId] = useState<string | null>(null)
   const title = me.displayName ? 'New Player' : 'Create Player'
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
+      if (event.key !== 'Escape') return
+      if (confirmId) setConfirmId(null)
+      else onClose()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [confirmId, onClose])
 
   async function create(event: FormEvent) {
     event.preventDefault()
@@ -67,12 +70,18 @@ export function PlayerModals({
     }
   }
 
-  async function remove(id: string) {
+  function askDelete(id: string) {
     if (pending || roster.length < 2) return
+    setError('')
+    setConfirmId(id)
+  }
+
+  async function remove() {
+    if (!confirmId || pending || roster.length < 2) return
     setPending(true)
     setError('')
     try {
-      const saved = await deletePlayer(id)
+      const saved = await deletePlayer(confirmId)
       onReady(saved.player, saved.roster, true)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not delete that player.')
@@ -134,7 +143,7 @@ export function PlayerModals({
                       type="button"
                       className="player-delete"
                       disabled={pending || roster.length < 2}
-                      onClick={() => void remove(entry.id)}
+                      onClick={() => askDelete(entry.id)}
                     >
                       Delete
                     </button>
@@ -142,10 +151,38 @@ export function PlayerModals({
                 )
               })}
             </ul>
-            {error ? <p className="prompt">{error}</p> : null}
+            {error && !confirmId ? <p className="prompt">{error}</p> : null}
           </>
         )}
       </div>
+      {confirmId ? (
+        <div
+          className="modal-backdrop confirm-backdrop"
+          onClick={(event) => {
+            event.stopPropagation()
+            if (!pending) setConfirmId(null)
+          }}
+        >
+          <div
+            className="modal-card confirm-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-confirm-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="delete-confirm-title">ARE YOU SURE YOU WANT TO DELETE?</h2>
+            <div className="confirm-actions">
+              <button type="button" className="primary" disabled={pending} onClick={() => void remove()}>
+                YES
+              </button>
+              <button type="button" disabled={pending} autoFocus onClick={() => setConfirmId(null)}>
+                NO
+              </button>
+            </div>
+            {error ? <p className="prompt">{error}</p> : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

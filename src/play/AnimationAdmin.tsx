@@ -1,6 +1,8 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import { BigOBonus } from './BigOBonus.tsx'
+import { SpeedFlash } from './SpeedFlash.tsx'
 import { apprenticeClips } from './apprentice-clips.ts'
+import { journeymanClips } from './journeyman-clips.ts'
 import { Celebrate } from './Celebrate.tsx'
 import { PixelBadge } from './PixelBadge.tsx'
 import type { Rank } from './ranks.ts'
@@ -76,27 +78,13 @@ const listed: Sequence[] = [
     view: <img className="cheer-clip" src={src} alt="" />,
     scene: true,
   })),
-  {
-    number: 9,
-    name: 'Journeyman jab',
-    when: 'First correct answer at Journeyman, then every third after that. A straight glove lands and the other boxer rocks back.',
-    view: <Celebrate kind="punches" beat={0} />,
+  ...journeymanClips.map((src, index) => ({
+    number: 0,
+    name: `Journeyman ${index + 1}`,
+    when: 'Correct answer at Journeyman. Clips in src/play/clips/journeyman play in filename order, one per correct answer.',
+    view: <img className="cheer-clip" src={src} alt="" />,
     scene: true,
-  },
-  {
-    number: 10,
-    name: 'Journeyman hook',
-    when: 'Second correct answer at Journeyman, then every third after that. The glove comes across the guard.',
-    view: <Celebrate kind="punches" beat={1} />,
-    scene: true,
-  },
-  {
-    number: 11,
-    name: 'Journeyman uppercut',
-    when: 'Third correct answer at Journeyman, then every third after that. The glove rises into the chin.',
-    view: <Celebrate kind="punches" beat={2} />,
-    scene: true,
-  },
+  })),
   {
     number: 12,
     name: 'Beatrixy stance',
@@ -178,6 +166,12 @@ const listed: Sequence[] = [
     name: 'Full bonus',
     when: 'The live bonus block. Title, burst, and the green flash after a right pick. This one is interactive.',
     view: <BigOBonus answer="O(n)" why="One pass from the start of the list to the end." />,
+  },
+  {
+    number: 22,
+    name: 'SUPER SPEEDY!',
+    when: 'A correct Array, Matrix, Set, or Map answer in under 4 seconds. The words flash, then +500. Under 6 seconds says SPEEDY! and +250.',
+    view: <SpeedFlash label="SUPER SPEEDY!" points={500} />,
   },
 ]
 

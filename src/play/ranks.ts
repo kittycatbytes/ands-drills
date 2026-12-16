@@ -7,6 +7,14 @@ export const CHECKPOINT = 1_500
 /** Added once, when a round ends with no misses. */
 export const PERFECT_BONUS = 500
 
+/** Array, Matrix, Set, and Map. Under 4s is 500. Under 6s is 250. */
+export function speedBonus(topic: string, elapsedMs: number): { label: string; points: number } | null {
+  if (topic !== 'array' && topic !== 'matrix' && topic !== 'set' && topic !== 'map') return null
+  if (elapsedMs < 4_000) return { label: 'SUPER SPEEDY!', points: 500 }
+  if (elapsedMs < 6_000) return { label: 'SPEEDY!', points: 250 }
+  return null
+}
+
 const CHECKPOINT_TITLES = [
   'Spark',
   'Pulse',

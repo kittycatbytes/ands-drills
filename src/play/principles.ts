@@ -1,10 +1,12 @@
+import { inputSetup, type Board } from './board.ts'
+
 export type Taggable = {
   topic: string
-  setup: string
+  input?: Board
+  setup?: string
   code?: string
-  run?: string
   answerId: string
-  choices: { id: string; run?: string }[]
+  choices: { id: string; code?: string }[]
 }
 
 const EDGES = new Set(['empty', 'single', 'duplicates', 'negative', 'zero'])
@@ -16,7 +18,7 @@ export function bigOChoices(): readonly string[] {
 }
 
 export function sourceCode(round: Taggable): string {
-  return round.code || round.run || round.choices.find((choice) => choice.id === round.answerId)?.run || ''
+  return round.code || round.choices.find((choice) => choice.id === round.answerId)?.code || ''
 }
 
 export function isEdgeTag(tag: string): boolean {
@@ -75,7 +77,14 @@ function recursiveNames(code: string): string[] {
 }
 
 function constantRead(code: string): boolean {
-  return /return input\[/.test(code) && !/for\s*\(/.test(code) && !/while\s*\(/.test(code)
+  return /return input\[/.test(code) && !walksCollection(code)
+}
+
+/** A loop, a copy of the input, or a method that scans every entry. One get, set, has, delete, add, or size does not. */
+function walksCollection(code: string): boolean {
+  return /for\s*\(|while\s*\(|\.forEach\s*\(|\[\s*\.\.\.|Array\.from\s*\(|\.clear\s*\(|\.map\s*\(|\.filter\s*\(|\.reduce\s*\(|new\s+(?:Set|Map)\s*\(\s*[A-Za-z_$]|Map\.groupBy\s*\(|\binput\s*\.\s*(?:union|intersection|difference|symmetricDifference|isSubsetOf|isSupersetOf|isDisjointFrom)\s*\(/.test(
+    code,
+  )
 }
 
 /** A for whose braces contain another for. Two loops one after another do not count. */
@@ -135,7 +144,7 @@ export function principleTags(round: Taggable): string[] {
   if (hasNestedFor(code)) tags.push('nested loops')
   if (tags.length === 0) tags.push(constantRead(code) ? 'constant' : 'basic')
   const unique = [...new Set(tags)].slice(0, 3)
-  for (const edge of edgeTags(round.setup)) {
+  for (const edge of edgeTags(round.setup ?? (round.input ? inputSetup(round.input) : ''))) {
     if (unique.length >= 4) break
     unique.push(edge)
   }
@@ -144,6 +153,7 @@ export function principleTags(round: Taggable): string[] {
 
 export function bigOFor(round: Taggable): { answer: string; why: string } | null {
   const tags = principleTags(round).filter((tag) => !isEdgeTag(tag))
+  const code = sourceCode(round)
   if (tags.length === 1 && tags[0] === 'basic') return null
   if (tags.includes('nested loops')) {
     return {
@@ -211,6 +221,12 @@ export function bigOFor(round: Taggable): { answer: string; why: string } | null
     return {
       answer: 'O(n)',
       why: 'Each item is pushed or popped at most once.',
+    }
+  }
+  if ((tags.includes('hash map') || tags.includes('hash set')) && !walksCollection(code)) {
+    return {
+      answer: 'O(1)',
+      why: 'One hash lookup or insert does not visit the other entries. A bigger map or set does not add steps.',
     }
   }
   if (tags.includes('hash map') || tags.includes('hash set')) {
