@@ -21,6 +21,17 @@ type Db = {
   query<T>(sql: string, params?: unknown[]): Promise<T[]>
 }
 
+async function seedBench(db: Db) {
+  for (const bench of benchPlayers) {
+    await db.query(
+      `insert into players (id, email, display_name, icon, score, rounds_played, first_correct, first_total)
+       values ($1, $2, $3, $4, $5, 2, 8, 10)
+       on conflict (id) do nothing`,
+      [`bench-${bench.icon}-${bench.score}`, `${bench.score}@bench.invalid`, bench.name, bench.icon, bench.score],
+    )
+  }
+}
+
 const SCHEMA = `
 create table if not exists players (
   id text primary key,
@@ -456,15 +467,36 @@ export function attachScoreboard(db: Db, env: { clientId?: string; clientSecret?
         return true
       }
 
-      if (url.pathname === '/api/leaderboard' && req.method === 'GET') {
-        for (const bench of benchPlayers) {
-          await db.query(
-            `insert into players (id, email, display_name, icon, score, rounds_played, first_correct, first_total)
-             values ($1, $2, $3, $4, $5, 2, 8, 10)
-             on conflict (id) do nothing`,
-            [`bench-${bench.icon}-${bench.score}`, `${bench.score}@bench.invalid`, bench.name, bench.icon, bench.score],
-          )
+      if (url.pathname === '/api/rival' && req.method === 'GET') {
+        await seedBench(db)
+        const score = Math.max(0, Math.floor(Number(url.searchParams.get('score') ?? 0)))
+        const rows = await db.query<{ display_name: string; icon: string | null; score: number }>(
+          `select display_name, icon, score
+           from players
+           where display_name is not null and score > $1
+           order by score asc, display_name asc
+           limit 1`,
+          [score],
+        )
+        const row = rows[0]
+        if (!row) {
+          send(res, 200, { rival: null })
+          return true
         }
+        const rivalScore = Number(row.score) || 0
+        send(res, 200, {
+          rival: {
+            name: row.display_name,
+            icon: isPlayerIcon(row.icon) ? row.icon : 'smile-yellow',
+            score: rivalScore,
+            gap: rivalScore - score,
+          },
+        })
+        return true
+      }
+
+      if (url.pathname === '/api/leaderboard' && req.method === 'GET') {
+        await seedBench(db)
         const counts = await db.query<{ total: number }>(
           `select count(*)::int as total from players where display_name is not null`,
         )

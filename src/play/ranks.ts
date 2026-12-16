@@ -1,5 +1,36 @@
 /** Grandmaster III is 300,000. Apprentice II is 3,000, and each band after that is wider. */
 export const GRANDMASTER_III = 300_000
+
+/** A named beat every 1,500 points, about one perfect 10. */
+export const CHECKPOINT = 1_500
+
+/** Added once, when a round ends with no misses. */
+export const PERFECT_BONUS = 500
+
+const CHECKPOINT_TITLES = [
+  'Spark',
+  'Pulse',
+  'Charge',
+  'Blaze',
+  'Volt',
+  'Nova',
+  'Riot',
+  'Peak',
+  'Flare',
+  'Surge',
+  'Glow',
+  'Dash',
+] as const
+
+/** Correct answers in one section. Each step is reachable inside a few rounds. */
+export const SECTION_BELTS = [
+  { corrects: 0, label: 'Starter' },
+  { corrects: 8, label: 'Solid' },
+  { corrects: 20, label: 'Steady' },
+  { corrects: 40, label: 'Strong' },
+  { corrects: 80, label: 'Ace' },
+  { corrects: 140, label: 'Legend' },
+] as const
 const BANDS = 14
 const FIRST_BAND = 3_000
 
@@ -30,10 +61,46 @@ export type Rank = {
 
 export type FirstMark = 'novice' | 'gifted'
 
-export type Celebration = 'cheer' | 'kick' | 'punches' | 'wall' | 'levitate' | 'dumpling'
+export type Celebration = 'cheer' | 'kick' | 'punches' | 'sword' | 'wall' | 'levitate' | 'dumpling'
 
 export function threshold(index: number): number {
   return THRESHOLDS[index] ?? GRANDMASTER_III
+}
+
+export function checkpointIndex(score: number): number {
+  if (score <= 0) return 0
+  return Math.floor(score / CHECKPOINT)
+}
+
+/** 1-based. Spark is the first beat, at 1,500. */
+export function checkpointTitle(index: number): string {
+  if (index <= 0) return CHECKPOINT_TITLES[0]
+  return CHECKPOINT_TITLES[(index - 1) % CHECKPOINT_TITLES.length] ?? CHECKPOINT_TITLES[0]
+}
+
+/** The beat just crossed, or null when this gain stayed inside the same 1,500. */
+export function crossedCheckpoint(before: number, after: number): number | null {
+  const from = checkpointIndex(before)
+  const to = checkpointIndex(after)
+  return to > from ? to : null
+}
+
+export function pointsUntilCheckpoint(score: number): number {
+  return (checkpointIndex(score) + 1) * CHECKPOINT - Math.max(0, score)
+}
+
+export function beltFor(corrects: number): { label: string; next: string | null; remaining: number } {
+  let current: (typeof SECTION_BELTS)[number] = SECTION_BELTS[0]
+  for (const belt of SECTION_BELTS) {
+    if (corrects >= belt.corrects) current = belt
+  }
+  const index = SECTION_BELTS.indexOf(current)
+  const next = SECTION_BELTS[index + 1]
+  return {
+    label: current.label,
+    next: next?.label ?? null,
+    remaining: next ? next.corrects - corrects : 0,
+  }
 }
 
 /** 70% on the nose counts as Gifted & Talented. Under 70% is Novice. */
@@ -90,7 +157,7 @@ export function celebrationFor(score: number, roundsPlayed: number): Celebration
   const rank = rankFor(score, roundsPlayed)
   if (!rank || rank.family === 'apprentice') return rank ? 'kick' : 'cheer'
   if (rank.family === 'journeyman') return 'punches'
-  if (rank.family === 'artisan') return 'wall'
+  if (rank.family === 'artisan') return 'sword'
   if (rank.family === 'master') return 'levitate'
   return 'dumpling'
 }

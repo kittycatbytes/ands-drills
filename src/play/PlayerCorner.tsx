@@ -2,13 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { saveName, signOut, type Player } from './api.ts'
 import { PlayerIcon } from './PlayerIcon.tsx'
 import { isPlayerIcon, playerIcons, type PlayerIconId } from './player-icons.ts'
-import { rankProgress } from './ranks.ts'
+import { checkpointIndex, checkpointTitle, pointsUntilCheckpoint, rankProgress } from './ranks.ts'
 
 function RankProgress({ score, roundsPlayed }: { score: number; roundsPlayed: number }) {
   const progress = rankProgress(score, roundsPlayed)
   return (
     <div className="rank-progress">
       <p>{progress.label}</p>
+      <p className="checkpoint-note">
+        {pointsUntilCheckpoint(score).toLocaleString()} to {checkpointTitle(checkpointIndex(score) + 1)}
+      </p>
       <div
         className="rank-track"
         role="progressbar"

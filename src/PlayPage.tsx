@@ -1,17 +1,36 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AccountBar } from './play/AccountBar.tsx'
 import { AnswerTools, answersNeedScroll, readAnswerView, storeAnswerView, type AnswerView } from './play/AnswerTools.tsx'
+import { BigOBonus } from './play/BigOBonus.tsx'
 import { BoardView } from './play/BoardView.tsx'
 import { Celebrate } from './play/Celebrate.tsx'
+import { CheckpointFlash } from './play/CheckpointFlash.tsx'
 import { LevelFlash } from './play/LevelFlash.tsx'
 import { PixelBadge } from './play/PixelBadge.tsx'
 import { PlayerCorner } from './play/PlayerCorner.tsx'
 import { Scoreboard } from './play/Scoreboard.tsx'
 import { PlayerModals } from './play/PlayerModals.tsx'
-import { celebrationFor, badgeKind, bandLabel, bankLevel, firstMark, rankFor, type Rank } from './play/ranks.ts'
+import { claimGuestBest, claimGuestSections, readBest, readSectionCounts, recordSection, writeBest } from './play/progress.ts'
+import {
+  celebrationFor,
+  badgeKind,
+  bandLabel,
+  bankLevel,
+  beltFor,
+  checkpointIndex,
+  checkpointTitle,
+  crossedCheckpoint,
+  firstMark,
+  PERFECT_BONUS,
+  pointsUntilCheckpoint,
+  rankFor,
+  type Rank,
+} from './play/ranks.ts'
+import { playCheckpoint, playCorrect, playPerfect } from './play/sound.ts'
 import { BotFollowUp } from './play/BotFollowUp.tsx'
 import { visibleCode } from './play/follow-up.ts'
 import { flushCareer, rememberPlayer, type Player, type RosterEntry } from './play/api.ts'
+import { bigOFor, isEdgeTag, principleTags, recursionSteps } from './play/principles.ts'
 import { questionNumber } from './play/question-numbers.ts'
 import {
   quizLengths,
@@ -41,6 +60,16 @@ function showRun(run: string): string {
 
 function pointsFor(streakBefore: number): number {
   return streakBefore >= 1 ? 150 : 100
+}
+
+function rankMoved(beforeScore: number, beforeRounds: number, afterScore: number, afterRounds: number): boolean {
+  const before = rankFor(beforeScore, beforeRounds)
+  const after = rankFor(afterScore, afterRounds)
+  return Boolean(after && (!before || after.index > before.index))
+}
+
+function checkpointLine(score: number): string {
+  return `${pointsUntilCheckpoint(score).toLocaleString()} to ${checkpointTitle(checkpointIndex(score) + 1)}`
 }
 
 function complainHref(email: string | null, player: string | null, question: number | null): string {
@@ -73,6 +102,12 @@ export function PlayPage() {
   const [bestStreak, setBestStreak] = useState(0)
   const [misses, setMisses] = useState<Round[]>([])
   const [flash, setFlash] = useState<Rank | null>(null)
+  const [checkpoint, setCheckpoint] = useState<string | null>(null)
+  const [sectionCounts, setSectionCounts] = useState<Record<string, number>>(() => readSectionCounts(null))
+  const [progressId, setProgressId] = useState<string | null>(null)
+  const [promotions, setPromotions] = useState<string[]>([])
+  const [bestRound, setBestRound] = useState(() => readBest(null))
+  const [bestNote, setBestNote] = useState<'new' | 'kept' | null>(null)
   const [boardTick, setBoardTick] = useState(0)
   const [starting, setStarting] = useState(false)
   const [startError, setStartError] = useState('')
@@ -83,6 +118,7 @@ export function PlayPage() {
   const choicesRef = useRef<HTMLDivElement>(null)
   const { career, setCareer, me, setMe, roster, setRoster, google } = usePlayer()
   const clearFlash = useCallback(() => setFlash(null), [])
+  const clearCheckpoint = useCallback(() => setCheckpoint(null), [])
   const round = deck[index]
   useLayoutEffect(() => {
     const root = choicesRef.current
@@ -109,6 +145,33 @@ export function PlayPage() {
     if (after && (!before || after.index > before.index)) setFlash(after)
   }
 
+  function celebrateGain(
+    beforeScore: number,
+    beforeRounds: number,
+    afterScore: number,
+    afterRounds: number,
+    streakNow: number | null,
+  ) {
+    const ranked = rankMoved(beforeScore, beforeRounds, afterScore, afterRounds)
+    noteRank(beforeScore, beforeRounds, afterScore, afterRounds)
+    const step = crossedCheckpoint(beforeScore, afterScore)
+    if (step && !ranked) setCheckpoint(checkpointTitle(step))
+    if (ranked || (streakNow == null && afterScore > beforeScore)) playPerfect()
+    else if (step) playCheckpoint()
+    else if (streakNow != null) playCorrect(streakNow)
+  }
+
+  const activeId = me?.id ?? null
+  if (activeId !== progressId) {
+    if (activeId) {
+      claimGuestSections(activeId)
+      claimGuestBest(activeId)
+    }
+    setProgressId(activeId)
+    setSectionCounts(readSectionCounts(activeId))
+    setBestRound(readBest(activeId))
+  }
+
   useEffect(() => {
     const number = questionFromPath()
     if (number === null) return
@@ -133,6 +196,12 @@ export function PlayPage() {
   }, [])
 
   const choices = useMemo(() => (round ? shuffle(round.choices) : []), [round])
+  const tags = round ? principleTags(round) : []
+  const steps = useMemo(
+    () => (round ? recursionSteps(round.setup, round.run ?? round.code ?? '') : null),
+    [round],
+  )
+  const bonus = round ? bigOFor(round) : null
   const answered = picked !== null
   const correct = picked === round?.answerId
 
@@ -174,6 +243,8 @@ export function PlayPage() {
       setStreak(0)
       setBestStreak(0)
       setMisses([])
+      setPromotions([])
+      setBestNote(null)
       setDirect(false)
       if (questionFromPath() !== null) window.history.pushState(null, '', '/')
       setPhase('play')
@@ -199,12 +270,21 @@ export function PlayPage() {
     if (choice.id === round.answerId) {
       const gained = pointsFor(streak)
       const nextScore = career.score + gained
-      noteRank(career.score, career.roundsPlayed, nextScore, career.roundsPlayed)
+      const nextStreak = streak + 1
+      celebrateGain(career.score, career.roundsPlayed, nextScore, career.roundsPlayed, nextStreak)
+      const beforeBelt = beltFor(sectionCounts[round.topic] ?? 0)
+      const counts = recordSection(me?.id ?? null, round.topic)
+      setSectionCounts(counts)
+      const afterBelt = beltFor(counts[round.topic] ?? 0)
+      if (beforeBelt.label !== afterBelt.label) {
+        const label = sections.find((section) => section.id === round.topic)?.label ?? round.topic
+        setPromotions((current) => [...current, `${label} is ${afterBelt.label}`])
+      }
       setCareer({ ...career, score: nextScore })
       setRoundScore((current) => current + gained)
       setCorrectCount((current) => current + 1)
-      setStreak((current) => current + 1)
-      setBestStreak((current) => Math.max(current, streak + 1))
+      setStreak(nextStreak)
+      setBestStreak((current) => Math.max(current, nextStreak))
     } else {
       setStreak(0)
       setMisses((current) => [...current, round])
@@ -213,13 +293,26 @@ export function PlayPage() {
 
   function next() {
     if (index + 1 >= deck.length) {
+      const bonus = misses.length === 0 && deck.length > 0 ? PERFECT_BONUS : 0
+      const roundTotal = roundScore + bonus
       const finished = {
         ...career,
+        score: career.score + bonus,
         roundsPlayed: career.roundsPlayed + 1,
         firstCorrect: career.roundsPlayed === 0 ? correctCount : career.firstCorrect,
         firstTotal: career.roundsPlayed === 0 ? deck.length : career.firstTotal,
       }
-      noteRank(career.score, career.roundsPlayed, finished.score, finished.roundsPlayed)
+      celebrateGain(career.score, career.roundsPlayed, finished.score, finished.roundsPlayed, null)
+      const previousBest = readBest(me?.id ?? null)
+      if (roundTotal > previousBest) {
+        writeBest(me?.id ?? null, roundTotal)
+        setBestRound(roundTotal)
+        setBestNote('new')
+      } else {
+        setBestRound(previousBest)
+        setBestNote('kept')
+      }
+      if (bonus) setRoundScore(roundTotal)
       setCareer(finished)
       setPhase('done')
       return
@@ -291,9 +384,12 @@ export function PlayPage() {
             setRoster([])
           }}
         />
-        <Scoreboard revision={career.score + career.roundsPlayed + boardTick} />
+        <Scoreboard revision={career.score + career.roundsPlayed + boardTick} chase={me?.displayName ? career.score : null} />
         <div className="quiz-setup">
-          <p className="band-note">{bandLabel(rank)} questions</p>
+          <p className="band-note">
+            {bandLabel(rank)} questions
+            <span className="checkpoint-note">{checkpointLine(career.score)}</span>
+          </p>
           <div className="quiz-launch">
             <label>
               Questions
@@ -326,19 +422,37 @@ export function PlayPage() {
       <section className="play-done">
         {corner}
         <p className="eyebrow">{selectionLabel(selected)}</p>
-        <h2>{perfect ? 'Clear run' : 'Run over'}</h2>
+        <h2>{perfect ? 'Clear run' : 'Round complete'}</h2>
+        {perfect ? <p className="perfect-banner">Perfect · +{PERFECT_BONUS.toLocaleString()}</p> : null}
+        {bestNote === 'new' ? <p className="best-note">New best</p> : null}
+        {promotions.map((line) => (
+          <p key={line} className="belt-up">
+            {line}
+          </p>
+        ))}
         <p className="score-line">
           <strong>{career.score.toLocaleString()}</strong> points
           <span>this round {roundScore.toLocaleString()}</span>
           <span>best streak {bestStreak}</span>
+          {bestNote === 'kept' ? <span>best round {bestRound.toLocaleString()}</span> : null}
         </p>
+        <ul className="section-belts">
+          {[...new Set(deck.map((item) => item.topic))].map((topic) => {
+            const label = sections.find((section) => section.id === topic)?.label ?? topic
+            return (
+              <li key={topic}>
+                {label} · {beltFor(sectionCounts[topic] ?? 0).label}
+              </li>
+            )
+          })}
+        </ul>
         <p className="rank-line">
           <PixelBadge kind={badgeKind(mark, rank)} size={48} />
           <span>{rank?.label ?? (mark === 'gifted' ? 'Gifted & Talented' : 'Novice')}</span>
           {mark === 'gifted' && rank ? <span>Gifted & Talented</span> : null}
           {mark === 'novice' && rank ? <span>Novice</span> : null}
         </p>
-        <Scoreboard revision={career.score + career.roundsPlayed + boardTick} />
+        <Scoreboard revision={career.score + career.roundsPlayed + boardTick} chase={me?.displayName ? career.score : null} />
         <div className="actions">
           <button type="button" className="primary" onClick={start}>
             Play again
@@ -348,6 +462,7 @@ export function PlayPage() {
           </button>
         </div>
         {flash ? <LevelFlash rank={flash} onDone={clearFlash} /> : null}
+        {checkpoint ? <CheckpointFlash title={checkpoint} onDone={clearCheckpoint} /> : null}
         {overlay}
         {complain}
       </section>
@@ -380,10 +495,13 @@ export function PlayPage() {
         </p>
         <p>
           {rank ? rank.label : 'Novice'} · {career.score.toLocaleString()}
-          {streak >= 2 ? <span className="streak"> streak {streak}</span> : null}
+          {streak >= 2 ? <span className="streak">combo {streak}</span> : null}
+          <span className="checkpoint-note">{checkpointLine(career.score)}</span>
         </p>
       </div>
-      <p className="topic-chip">{sections.find((section) => section.id === round.topic)?.label}</p>
+      <p className="topic-chip">
+        {sections.find((section) => section.id === round.topic)?.label} · {beltFor(sectionCounts[round.topic] ?? 0).label}
+      </p>
       {direct ? (
         <button type="button" onClick={leaveDirect}>
           Back
@@ -432,16 +550,38 @@ export function PlayPage() {
             )
           })}
         </div>
-        <AnswerTools view={answerView} showWrap={showWrap} onToggle={toggleAnswerView} />
+        <div className="answer-meta">
+          <AnswerTools view={answerView} showWrap={showWrap} onToggle={toggleAnswerView} />
+          <ul className="principle-tags">
+            {tags.map((tag) => (
+              <li key={tag} className={isEdgeTag(tag) ? 'edge' : undefined}>
+                {tag}
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
       {answered && correct && !direct ? (
-        <Celebrate key={round.id} kind={celebrationFor(career.score, career.roundsPlayed)} />
+        <Celebrate key={round.id} kind={celebrationFor(career.score, career.roundsPlayed)} beat={correctCount - 1} />
       ) : null}
       {answered ? (
         <div className="play-feedback" aria-live="polite">
           <p className={correct ? 'badge pass' : 'badge fail'}>{correct ? 'Yes' : 'Not that one'}</p>
-          {correct && !direct ? <p className="streak">+{pointsFor(streak - 1)}</p> : null}
+          {correct && !direct ? (
+            <p className={streak >= 2 ? 'gain combo' : 'gain'}>
+              +{pointsFor(streak - 1)}
+              {streak >= 2 ? <span>combo {streak}</span> : null}
+            </p>
+          ) : null}
           <p>{round.why}</p>
+          {steps ? (
+            <ol className="recur-steps">
+              {steps.map((step, stepIndex) => (
+                <li key={`${stepIndex}-${step}`}>{step}</li>
+              ))}
+            </ol>
+          ) : null}
+          {bonus ? <BigOBonus key={round.id} answer={bonus.answer} why={bonus.why} /> : null}
           {direct ? (
             <BotFollowUp round={round} />
           ) : (
@@ -452,6 +592,7 @@ export function PlayPage() {
         </div>
       ) : null}
       {flash ? <LevelFlash rank={flash} onDone={clearFlash} /> : null}
+      {checkpoint ? <CheckpointFlash title={checkpoint} onDone={clearCheckpoint} /> : null}
       {overlay}
       {complain}
     </section>

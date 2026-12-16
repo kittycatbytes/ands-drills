@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict'
 import { openDatabase } from '../server/scoreboard.ts'
-import { bankLevel, boardWindow, firstMark, rankFor, rankProgress, threshold } from '../src/play/ranks.ts'
+import {
+  bankLevel,
+  beltFor,
+  boardWindow,
+  checkpointIndex,
+  checkpointTitle,
+  crossedCheckpoint,
+  firstMark,
+  PERFECT_BONUS,
+  pointsUntilCheckpoint,
+  rankFor,
+  rankProgress,
+  threshold,
+} from '../src/play/ranks.ts'
 
 assert.equal(threshold(0), 0)
 assert.equal(threshold(1), 3_000)
@@ -29,6 +42,25 @@ assert.deepEqual(rankProgress(3_000 + Math.round((8_835 - 3_000) * 0.25), 1), { 
 assert.deepEqual(rankProgress(300_000, 3), { percent: 100, label: 'Grandmaster III' })
 assert.equal(firstMark(6, 10), 'novice')
 assert.equal(firstMark(7, 10), 'gifted')
+assert.equal(PERFECT_BONUS, 500)
+assert.equal(checkpointIndex(1499), 0)
+assert.equal(checkpointIndex(1500), 1)
+assert.equal(checkpointIndex(3000), 2)
+assert.equal(checkpointTitle(1), 'Spark')
+assert.equal(checkpointTitle(2), 'Pulse')
+assert.equal(checkpointTitle(13), 'Spark')
+assert.equal(crossedCheckpoint(1400, 1499), null)
+assert.equal(crossedCheckpoint(1400, 1500), 1)
+assert.equal(pointsUntilCheckpoint(0), 1500)
+assert.equal(pointsUntilCheckpoint(1500), 1500)
+assert.equal(pointsUntilCheckpoint(1400), 100)
+assert.equal(beltFor(0).label, 'Starter')
+assert.equal(beltFor(7).label, 'Starter')
+assert.equal(beltFor(8).label, 'Solid')
+assert.equal(beltFor(8).next, 'Steady')
+assert.equal(beltFor(8).remaining, 12)
+assert.equal(beltFor(140).next, null)
+assert.equal(beltFor(140).remaining, 0)
 
 const hidden = boardWindow(20, 3)
 assert.equal(hidden.canPage, false)
@@ -59,6 +91,24 @@ const rows = await db.query<{ display_name: string }>(
 )
 assert.equal(rows.length, 10)
 assert.equal(rows[0]?.display_name, 'Player 10')
+
+const above = await db.query<{ display_name: string; score: number }>(
+  `select display_name, score from players
+   where display_name is not null and score > $1
+   order by score asc, display_name asc
+   limit 1`,
+  [988],
+)
+assert.equal(above[0]?.display_name, 'Player 11')
+assert.equal(Number(above[0]?.score), 989)
+const leader = await db.query<{ display_name: string }>(
+  `select display_name from players
+   where display_name is not null and score > $1
+   order by score asc, display_name asc
+   limit 1`,
+  [1000],
+)
+assert.equal(leader.length, 0)
 
 const unnamed = await db.query(`insert into players (id, email) values ('bare', 'bare@example.com') returning display_name`)
 assert.equal(unnamed[0]?.display_name ?? null, null)

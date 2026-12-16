@@ -39,6 +39,13 @@ export type Board = {
   rows: BoardRow[]
 }
 
+export type Rival = {
+  name: string
+  icon: string
+  score: number
+  gap: number
+}
+
 export const emptyCareer = (): Career => ({
   score: 0,
   roundsPlayed: 0,
@@ -156,4 +163,8 @@ export function signOut(): Promise<{ ok: boolean }> {
 
 export function fetchBoard(page: number): Promise<Board> {
   return send(`/api/leaderboard?page=${page}`)
+}
+
+export function fetchRival(score: number): Promise<{ rival: Rival | null }> {
+  return send(`/api/rival?score=${encodeURIComponent(String(score))}`)
 }

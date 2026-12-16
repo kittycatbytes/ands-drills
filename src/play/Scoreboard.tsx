@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
-import { fetchBoard, type Board } from './api.ts'
+import { fetchBoard, fetchRival, type Board, type Rival } from './api.ts'
 import { PlayerIcon } from './PlayerIcon.tsx'
 import { isPlayerIcon } from './player-icons.ts'
 import { firstMark, rankFor } from './ranks.ts'
 
-export function Scoreboard({ revision }: { revision: number }) {
+export function Scoreboard({ revision, chase }: { revision: number; chase: number | null }) {
   const [page, setPage] = useState(0)
   const [board, setBoard] = useState<Board | null>(null)
+  const [rival, setRival] = useState<Rival | null | undefined>(undefined)
   const [touchX, setTouchX] = useState<number | null>(null)
 
   useEffect(() => {
@@ -22,6 +23,21 @@ export function Scoreboard({ revision }: { revision: number }) {
       cancel = true
     }
   }, [page, revision])
+
+  useEffect(() => {
+    if (chase == null) return
+    let cancel = false
+    void fetchRival(chase)
+      .then((next) => {
+        if (!cancel) setRival(next.rival)
+      })
+      .catch(() => {
+        if (!cancel) setRival(undefined)
+      })
+    return () => {
+      cancel = true
+    }
+  }, [chase, revision])
 
   function go(next: number) {
     if (!board?.canPage) return
@@ -43,6 +59,11 @@ export function Scoreboard({ revision }: { revision: number }) {
           </div>
         ) : null}
       </div>
+      {chase != null && rival !== undefined ? (
+        <p className="rival">
+          {rival ? `${rival.gap.toLocaleString()} behind ${rival.name}` : 'You lead the board'}
+        </p>
+      ) : null}
       {board && board.rows.length > 0 ? (
         <ol
           className="board-list"

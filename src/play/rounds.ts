@@ -1,5 +1,6 @@
 import { array, mapEntries, matrix, scalar, set, type Board } from './board.ts'
 import { extraRounds } from './bank.ts'
+import { patternRounds as loadedPatterns } from './pattern-bank.ts'
 import { locateQuestion } from './question-numbers.ts'
 
 export const sections = [
@@ -11,6 +12,7 @@ export const sections = [
   { id: 'loop', label: 'Loops' },
   { id: 'promise', label: 'Promises/Async' },
   { id: 'function', label: 'Functions' },
+  { id: 'pattern', label: 'Patterns' },
 ] as const
 
 export type Topic = (typeof sections)[number]['id']
@@ -713,6 +715,8 @@ return out`,
 
 export const rounds: Round[] = [...coreRounds, ...extraRounds]
 
+const patterns = loadedPatterns as Round[]
+
 const levelBanks = import.meta.glob('./levels/*.json', { import: 'default' }) as Record<
   string,
   () => Promise<Round[]>
@@ -721,7 +725,7 @@ const levelBanks = import.meta.glob('./levels/*.json', { import: 'default' }) as
 export async function roundByNumber(n: number): Promise<Round | null> {
   const spot = locateQuestion(n)
   if (!spot) return null
-  if ('id' in spot) return rounds.find((round) => round.id === spot.id) ?? null
+  if ('id' in spot) return rounds.find((round) => round.id === spot.id) ?? patterns.find((round) => round.id === spot.id) ?? null
   const load = levelBanks[`./levels/${spot.level}.json`]
   if (!load) return null
   const bank = await load()
@@ -732,11 +736,13 @@ export async function roundsFor(topics: readonly Topic[], level = 0, pastNovice 
   const chosen = new Set(topics)
   const load = level > 0 ? levelBanks[`./levels/${level}.json`] : undefined
   const source = load ? await load() : rounds
-  return source.filter((round) => {
+  const picked = source.filter((round) => {
     if (!chosen.has(round.topic)) return false
     if (level === 0 && round.id.startsWith('promise-timer-')) return pastNovice
     return true
   })
+  if (!chosen.has('pattern')) return picked
+  return picked.concat(patterns.filter((round) => (round.level ?? 0) === level))
 }
 
 export function shuffle<T>(items: T[]): T[] {
